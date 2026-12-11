@@ -1,0 +1,79 @@
+import { sql } from "drizzle-orm";
+import { db } from "@/db";
+
+/**
+ * Self-provisioning schema.
+ *
+ * The preview can start against a brand-new PostgreSQL database that has never
+ * had `drizzle-kit push` run against it. Without this the sign-in form renders
+ * perfectly and then every request 500s with `relation "users" does not exist`
+ * — which looks exactly like "sign in / sign up does not work".
+ *
+ * These statements are the exact DDL Drizzle generates, rewritten to be
+ * idempotent (`IF NOT EXISTS` / exception-swallowing `DO` blocks), and they run
+ * once per process before any query.
+ */
+const STATEMENTS: string[] = [
+  "DO $$ BEGIN CREATE TYPE public.circle_kind AS ENUM (\n    'open',\n    'closed'\n); EXCEPTION WHEN duplicate_object THEN NULL; END $$;",
+  "CREATE TABLE IF NOT EXISTS public.circles (\n    id uuid DEFAULT gen_random_uuid() NOT NULL,\n    slug character varying(60) NOT NULL,\n    name character varying(80) NOT NULL,\n    blurb text NOT NULL,\n    rule text NOT NULL,\n    kind public.circle_kind DEFAULT 'open'::public.circle_kind NOT NULL,\n    created_at timestamp with time zone DEFAULT now() NOT NULL\n);",
+  "CREATE TABLE IF NOT EXISTS public.memberships (\n    id uuid DEFAULT gen_random_uuid() NOT NULL,\n    circle_id uuid NOT NULL,\n    user_id uuid NOT NULL,\n    joined_at timestamp with time zone DEFAULT now() NOT NULL\n);",
+  "CREATE TABLE IF NOT EXISTS public.notifications (\n    id uuid DEFAULT gen_random_uuid() NOT NULL,\n    user_id uuid NOT NULL,\n    actor_id uuid NOT NULL,\n    post_id uuid NOT NULL,\n    kind character varying(24) DEFAULT 'reply'::character varying NOT NULL,\n    read boolean DEFAULT false NOT NULL,\n    created_at timestamp with time zone DEFAULT now() NOT NULL\n);",
+  "CREATE TABLE IF NOT EXISTS public.posts (\n    id uuid DEFAULT gen_random_uuid() NOT NULL,\n    user_id uuid NOT NULL,\n    circle_id uuid,\n    title character varying(140) DEFAULT ''::character varying NOT NULL,\n    body text NOT NULL,\n    tags text[] DEFAULT '{}'::text[] NOT NULL,\n    warning boolean DEFAULT false NOT NULL,\n    warning_label character varying(60) DEFAULT ''::character varying NOT NULL,\n    held_count integer DEFAULT 0 NOT NULL,\n    created_at timestamp with time zone DEFAULT now() NOT NULL,\n    updated_at timestamp with time zone DEFAULT now() NOT NULL\n);",
+  "CREATE TABLE IF NOT EXISTS public.reactions (\n    id uuid DEFAULT gen_random_uuid() NOT NULL,\n    post_id uuid NOT NULL,\n    user_id uuid NOT NULL,\n    created_at timestamp with time zone DEFAULT now() NOT NULL\n);",
+  "CREATE TABLE IF NOT EXISTS public.replies (\n    id uuid DEFAULT gen_random_uuid() NOT NULL,\n    post_id uuid NOT NULL,\n    user_id uuid NOT NULL,\n    body text NOT NULL,\n    created_at timestamp with time zone DEFAULT now() NOT NULL\n);",
+  "CREATE TABLE IF NOT EXISTS public.saves (\n    id uuid DEFAULT gen_random_uuid() NOT NULL,\n    post_id uuid NOT NULL,\n    user_id uuid NOT NULL,\n    created_at timestamp with time zone DEFAULT now() NOT NULL\n);",
+  "CREATE TABLE IF NOT EXISTS public.sessions (\n    id uuid DEFAULT gen_random_uuid() NOT NULL,\n    token text NOT NULL,\n    user_id uuid NOT NULL,\n    created_at timestamp with time zone DEFAULT now() NOT NULL,\n    expires_at timestamp with time zone NOT NULL\n);",
+  "CREATE TABLE IF NOT EXISTS public.users (\n    id uuid DEFAULT gen_random_uuid() NOT NULL,\n    email character varying(255) NOT NULL,\n    password_hash text NOT NULL,\n    handle character varying(40) NOT NULL,\n    carries text[] DEFAULT '{}'::text[] NOT NULL,\n    note text DEFAULT ''::text NOT NULL,\n    joined_at timestamp with time zone DEFAULT now() NOT NULL\n);",
+  "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.circles'::regclass AND conname = 'circles_pkey') THEN ALTER TABLE ONLY public.circles ADD CONSTRAINT circles_pkey PRIMARY KEY (id); END IF; END $$;",
+  "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.memberships'::regclass AND conname = 'memberships_pkey') THEN ALTER TABLE ONLY public.memberships ADD CONSTRAINT memberships_pkey PRIMARY KEY (id); END IF; END $$;",
+  "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.notifications'::regclass AND conname = 'notifications_pkey') THEN ALTER TABLE ONLY public.notifications ADD CONSTRAINT notifications_pkey PRIMARY KEY (id); END IF; END $$;",
+  "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.posts'::regclass AND conname = 'posts_pkey') THEN ALTER TABLE ONLY public.posts ADD CONSTRAINT posts_pkey PRIMARY KEY (id); END IF; END $$;",
+  "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.reactions'::regclass AND conname = 'reactions_pkey') THEN ALTER TABLE ONLY public.reactions ADD CONSTRAINT reactions_pkey PRIMARY KEY (id); END IF; END $$;",
+  "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.replies'::regclass AND conname = 'replies_pkey') THEN ALTER TABLE ONLY public.replies ADD CONSTRAINT replies_pkey PRIMARY KEY (id); END IF; END $$;",
+  "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.saves'::regclass AND conname = 'saves_pkey') THEN ALTER TABLE ONLY public.saves ADD CONSTRAINT saves_pkey PRIMARY KEY (id); END IF; END $$;",
+  "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.sessions'::regclass AND conname = 'sessions_pkey') THEN ALTER TABLE ONLY public.sessions ADD CONSTRAINT sessions_pkey PRIMARY KEY (id); END IF; END $$;",
+  "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.users'::regclass AND conname = 'users_pkey') THEN ALTER TABLE ONLY public.users ADD CONSTRAINT users_pkey PRIMARY KEY (id); END IF; END $$;",
+  "CREATE UNIQUE INDEX IF NOT EXISTS circles_slug_uq ON public.circles USING btree (slug);",
+  "CREATE UNIQUE INDEX IF NOT EXISTS memberships_uq ON public.memberships USING btree (circle_id, user_id);",
+  "CREATE INDEX IF NOT EXISTS memberships_user_idx ON public.memberships USING btree (user_id);",
+  "CREATE INDEX IF NOT EXISTS notifications_user_idx ON public.notifications USING btree (user_id, read);",
+  "CREATE INDEX IF NOT EXISTS posts_created_idx ON public.posts USING btree (created_at);",
+  "CREATE UNIQUE INDEX IF NOT EXISTS reactions_uq ON public.reactions USING btree (post_id, user_id);",
+  "CREATE INDEX IF NOT EXISTS reactions_user_idx ON public.reactions USING btree (user_id);",
+  "CREATE INDEX IF NOT EXISTS replies_post_idx ON public.replies USING btree (post_id);",
+  "CREATE UNIQUE INDEX IF NOT EXISTS saves_uq ON public.saves USING btree (post_id, user_id);",
+  "CREATE INDEX IF NOT EXISTS saves_user_idx ON public.saves USING btree (user_id);",
+  "CREATE UNIQUE INDEX IF NOT EXISTS sessions_token_uq ON public.sessions USING btree (token);",
+  "CREATE UNIQUE INDEX IF NOT EXISTS users_email_uq ON public.users USING btree (email);",
+  "CREATE UNIQUE INDEX IF NOT EXISTS users_handle_uq ON public.users USING btree (handle);",
+  "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.memberships'::regclass AND conname = 'memberships_circle_id_circles_id_fk') THEN ALTER TABLE ONLY public.memberships ADD CONSTRAINT memberships_circle_id_circles_id_fk FOREIGN KEY (circle_id) REFERENCES public.circles(id) ON DELETE CASCADE; END IF; END $$;",
+  "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.memberships'::regclass AND conname = 'memberships_user_id_users_id_fk') THEN ALTER TABLE ONLY public.memberships ADD CONSTRAINT memberships_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE; END IF; END $$;",
+  "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.notifications'::regclass AND conname = 'notifications_actor_id_users_id_fk') THEN ALTER TABLE ONLY public.notifications ADD CONSTRAINT notifications_actor_id_users_id_fk FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE CASCADE; END IF; END $$;",
+  "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.notifications'::regclass AND conname = 'notifications_post_id_posts_id_fk') THEN ALTER TABLE ONLY public.notifications ADD CONSTRAINT notifications_post_id_posts_id_fk FOREIGN KEY (post_id) REFERENCES public.posts(id) ON DELETE CASCADE; END IF; END $$;",
+  "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.notifications'::regclass AND conname = 'notifications_user_id_users_id_fk') THEN ALTER TABLE ONLY public.notifications ADD CONSTRAINT notifications_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE; END IF; END $$;",
+  "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.posts'::regclass AND conname = 'posts_circle_id_circles_id_fk') THEN ALTER TABLE ONLY public.posts ADD CONSTRAINT posts_circle_id_circles_id_fk FOREIGN KEY (circle_id) REFERENCES public.circles(id) ON DELETE SET NULL; END IF; END $$;",
+  "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.posts'::regclass AND conname = 'posts_user_id_users_id_fk') THEN ALTER TABLE ONLY public.posts ADD CONSTRAINT posts_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE; END IF; END $$;",
+  "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.reactions'::regclass AND conname = 'reactions_post_id_posts_id_fk') THEN ALTER TABLE ONLY public.reactions ADD CONSTRAINT reactions_post_id_posts_id_fk FOREIGN KEY (post_id) REFERENCES public.posts(id) ON DELETE CASCADE; END IF; END $$;",
+  "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.reactions'::regclass AND conname = 'reactions_user_id_users_id_fk') THEN ALTER TABLE ONLY public.reactions ADD CONSTRAINT reactions_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE; END IF; END $$;",
+  "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.replies'::regclass AND conname = 'replies_post_id_posts_id_fk') THEN ALTER TABLE ONLY public.replies ADD CONSTRAINT replies_post_id_posts_id_fk FOREIGN KEY (post_id) REFERENCES public.posts(id) ON DELETE CASCADE; END IF; END $$;",
+  "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.replies'::regclass AND conname = 'replies_user_id_users_id_fk') THEN ALTER TABLE ONLY public.replies ADD CONSTRAINT replies_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE; END IF; END $$;",
+  "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.saves'::regclass AND conname = 'saves_post_id_posts_id_fk') THEN ALTER TABLE ONLY public.saves ADD CONSTRAINT saves_post_id_posts_id_fk FOREIGN KEY (post_id) REFERENCES public.posts(id) ON DELETE CASCADE; END IF; END $$;",
+  "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.saves'::regclass AND conname = 'saves_user_id_users_id_fk') THEN ALTER TABLE ONLY public.saves ADD CONSTRAINT saves_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE; END IF; END $$;",
+  "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.sessions'::regclass AND conname = 'sessions_user_id_users_id_fk') THEN ALTER TABLE ONLY public.sessions ADD CONSTRAINT sessions_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE; END IF; END $$;",
+];
+
+let running: Promise<void> | null = null;
+
+export function ensureSchema(): Promise<void> {
+  if (!running) {
+    running = (async () => {
+      for (const statement of STATEMENTS) {
+        await db.execute(sql.raw(statement));
+      }
+    })().catch((err) => {
+      running = null; // let the next request retry rather than stay broken
+      throw err;
+    });
+  }
+  return running;
+}

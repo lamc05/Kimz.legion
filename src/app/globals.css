@@ -1,0 +1,137 @@
+@import "tailwindcss";
+
+@theme {
+  --color-corridor: #14100d;
+  --color-corridor-2: #1e1815;
+  --color-corridor-3: #2a231e;
+  --color-paper: #f2ede3;
+  --color-paper-2: #e4dccd;
+  --color-ink: #1a1714;
+  --color-stamp: #c4342a;
+  --color-stamp-dim: #8e2620;
+  --color-taupe: #7a7168;
+  --color-taupe-2: #a49a8e;
+  --color-pine: #2f6f5e;
+
+  --font-display: var(--font-bebas), "Oswald", Impact, sans-serif;
+  --font-body: var(--font-newsreader), Georgia, serif;
+  --font-mono: var(--font-plex), "IBM Plex Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background-color: var(--color-corridor);
+    color: var(--color-paper);
+    font-family: var(--font-mono);
+    font-feature-settings: "tnum";
+  }
+  ::selection {
+    background: var(--color-stamp);
+    color: var(--color-paper);
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #3a322c transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: #3a322c;
+  }
+}
+
+@utility label {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  font-size: 0.6875rem;
+  line-height: 1.2;
+}
+
+@utility rule-v {
+  background-image: linear-gradient(
+    to bottom,
+    rgba(122, 113, 104, 0.55),
+    rgba(122, 113, 104, 0.18)
+  );
+}
+
+/* the paper slip: no radius, no shadow, printed edge */
+@utility slip {
+  background-color: var(--color-paper);
+  background-image: url("/images/paper.jpg");
+  background-size: 340px;
+  background-blend-mode: multiply;
+  color: var(--color-ink);
+}
+
+@utility grain {
+  position: relative;
+}
+
+.grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.5;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.42'/%3E%3C/svg%3E");
+}
+
+@keyframes kl-blink {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  50%,
+  95% {
+    opacity: 0.15;
+  }
+}
+.live-dot {
+  animation: kl-blink 2.4s steps(1, end) infinite;
+}
+
+@keyframes kl-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    rgba(242, 237, 227, 0.04),
+    rgba(242, 237, 227, 0.1),
+    rgba(242, 237, 227, 0.04)
+  );
+  position: relative;
+  overflow: hidden;
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(242, 237, 227, 0.14),
+    transparent
+  );
+  animation: kl-sweep 1.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton::after,
+  .live-dot {
+    animation: none;
+  }
+}

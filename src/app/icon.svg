@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <rect width="64" height="64" fill="#14100d"/>
+  <!-- paper slip -->
+  <rect x="12" y="9" width="40" height="46" fill="#f2ede3"/>
+  <!-- redaction bars: the wall's signature mark -->
+  <rect x="17" y="17" width="24" height="5" fill="#1a1714"/>
+  <rect x="17" y="27" width="30" height="5" fill="#1a1714"/>
+  <rect x="17" y="37" width="17" height="5" fill="#1a1714"/>
+  <!-- stamp -->
+  <g fill="none" stroke="#c4342a" stroke-width="3">
+    <circle cx="44" cy="46" r="12"/>
+  </g>
+  <path d="M44 39.5l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7z" fill="#c4342a"/>
+</svg>

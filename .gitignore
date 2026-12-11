@@ -36,6 +36,14 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
+# ── ssh keys & credentials (never commit these) ─────────────────────────────
+.ssh/
+.ssh-data/
+*.pem
+id_rsa*
+id_ed25519*
+known_hosts
+
 # ── editors & OS ────────────────────────────────────────────────────────────
 .vscode/*
 !.vscode/extensions.json

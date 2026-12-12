@@ -68,14 +68,22 @@ tag suggestion, content notes, writing prompts) and reports which mode produced 
 
 ## Deployment
 
-1. **Database** — point `DATABASE_URL` at a PostgreSQL 13+ instance.
+Deploying to Vercel — including the environment variables that must be set and
+why the build needs a lazily-initialised database client — is documented in
+[`DEPLOY.md`](./DEPLOY.md).
+
+In short:
+
+1. **Database** — point `DATABASE_URL` at a PostgreSQL 13+ instance (use the
+   pooled connection string on serverless hosts).
    The app **provisions its own schema on first request** (`src/lib/schema.ts` runs
    idempotent `CREATE TABLE IF NOT EXISTS` DDL), so a brand-new empty database works with
    no manual migration step. `npx drizzle-kit push` still works if you prefer.
-2. **Build & start** — `npm run build && npm start`.
+2. **Build & start** — `npm run build && npm start`. The build completes without
+   a database present; the pool is created on first use.
 3. **Health check** — `GET /api/health` returns `{"ok":true}` once the database is reachable.
-4. **Seeding** — the wall seeds itself on first request (14 stories, 6 circles, 30+ replies)
-   and is safe to call concurrently; it is idempotent.
+4. **Seeding** — the wall seeds itself on first request and is safe to call concurrently;
+   it is idempotent.
 5. **Scaling** — sessions are stored in Postgres, so multiple instances are fine.
    Rate limiting (`src/lib/rate-limit.ts`) is per-process; swap in Redis or a table if you
    run more than one replica.

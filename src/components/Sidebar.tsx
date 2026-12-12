@@ -44,11 +44,18 @@ function enterHref(href: string) {
   return `/enter?next=${encodeURIComponent(href)}`;
 }
 
-export function Sidebar({ members }: { members: number }) {
+export function Sidebar({
+  members,
+  /** Resolved by the server for this request, so the rail paints correctly. */
+  sessionHandle = null,
+}: {
+  members: number;
+  sessionHandle?: string | null;
+}) {
   const pathname = usePathname();
   const router = useRouter();
   const safe = useSafeMode();
-  const { status, handle, refresh } = useSession();
+  const { status, handle, refresh } = useSession(sessionHandle);
   // decide on the client: the session lives in storage as well as a cookie, so
   // the rail is right even where the browser will not send cookies
   const authed = status === "in";

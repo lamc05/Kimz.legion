@@ -56,10 +56,17 @@ export type SessionState = {
  * The token in storage is only a hint — it is validated against the database
  * before any UI claims the member is signed in.
  */
-export function useSession(): SessionState {
+export function useSession(
+  /** Server-resolved handle, when the request already carried a valid session. */
+  initialHandle?: string | null,
+): SessionState {
   const [tick, setTick] = useState(0);
-  const [status, setStatus] = useState<SessionState["status"]>("loading");
-  const [handle, setHandle] = useState<string | null>(null);
+  // Start from what the server already proved, so the first paint is right and
+  // there is no flash of "reading as a stranger" for someone who is signed in.
+  const [status, setStatus] = useState<SessionState["status"]>(
+    initialHandle ? "in" : "loading",
+  );
+  const [handle, setHandle] = useState<string | null>(initialHandle ?? null);
 
   useEffect(() => {
     let alive = true;

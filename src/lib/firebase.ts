@@ -61,20 +61,22 @@ export type VerifiedFirebaseUser = {
  * token *refresh* endpoint and answers 404 HTML to a verification request,
  * which silently failed every sign-in.
  */
+export type VerifyFailure =
+  | { ok: true; user: VerifiedFirebaseUser }
+  | { ok: false; code: string; detail?: string };
+
 export async function verifyFirebaseIdToken(
   idToken: string,
-): Promise<VerifiedFirebaseUser | null> {
+): Promise<VerifyFailure> {
   const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
-  if (!apiKey || !idToken) return null;
+  if (!apiKey) {
+    return { ok: false, code: "not_configured" };
+  }
+  if (!idToken) {
+    return { ok: false, code: "missing_token" };
+  }
 
   try {
-    // `accounts:lookup` is Google's documented way to validate an ID token
-    // without the Admin SDK: it checks the signature, the audience (the API
-    // key) and the expiry, and answers with the account it belongs to.
-    //
-    // NB: `securetoken.googleapis.com/v1/securetoken` returns 404 HTML — it
-    // is a token *refresh* endpoint, not a verifier, and using it here is
-    // what made every sign-in fail with "could not verify".
     const res = await fetch(
       `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
       {
@@ -84,26 +86,43 @@ export async function verifyFirebaseIdToken(
         signal: AbortSignal.timeout(20_000),
       },
     );
-    if (!res.ok) return null;
 
-    const data = (await res.json()) as {
-      users?: Array<{
-        localId?: string;
-        email?: string;
-        emailVerified?: boolean;
-      }>;
+    const body = (await res.text()).slice(0, 400);
+
+    if (!res.ok) {
+      let message = `http ${res.status}`;
+      try {
+        message = (JSON.parse(body) as { error?: { message?: string } }).error?.message ?? message;
+      } catch {
+        message = `http ${res.status} ${body.slice(0, 80)}`;
+      }
+      return { ok: false, code: "rejected", detail: message };
+    }
+
+    const data = JSON.parse(body) as {
+      users?: Array<{ localId?: string; email?: string; emailVerified?: boolean }>;
     };
 
     const account = data.users?.[0];
-    if (!account?.localId) return null;
-    // an unverified email must never be used to link accounts
-    if (account.email && account.emailVerified === false) return null;
+    if (!account?.localId) {
+      return { ok: false, code: "no_account", detail: body.slice(0, 120) };
+    }
+    if (account.email && account.emailVerified === false) {
+      return { ok: false, code: "email_unverified" };
+    }
 
     return {
-      uid: account.localId,
-      email: account.email ? account.email.toLowerCase() : null,
+      ok: true,
+      user: {
+        uid: account.localId,
+        email: account.email ? account.email.toLowerCase() : null,
+      },
     };
-  } catch {
-    return null;
+  } catch (err) {
+    return {
+      ok: false,
+      code: "network",
+      detail: err instanceof Error ? err.message.slice(0, 120) : undefined,
+    };
   }
 }

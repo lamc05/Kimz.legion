@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { GoogleMark } from "./Marks";
 import { toast } from "./toast";
@@ -27,28 +27,31 @@ export function GoogleSignIn({ next = "/wall" }: { next?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const available = checked && !!config;
   const dest = next.startsWith("/") && !next.startsWith("/enter") && next !== "/" ? next : "/wall";
 
-  // Lazily ask the server what is actually configured the first time the
-  // button is needed, rather than shipping config to every visitor.
-  async function ensureConfig(): Promise<Config | null> {
-    if (config) return config;
-    try {
-      const res = await fetch("/api/auth/providers");
-      const data = await res.json();
-      setChecked(true);
-      if (!data.firebase || !data.config) {
-        setConfig(null);
-        return null;
-      }
-      setConfig(data.config as Config);
-      return data.config as Config;
-    } catch {
-      setChecked(true);
-      return null;
-    }
-  }
+  // Ask the server what is configured as soon as the component mounts, so the
+  // button renders instead of a skeleton. Only the public four values come
+  // back — nothing secret — and the Firebase SDK itself is still loaded on
+  // demand at click time.
+  useEffect(() => {
+    let alive = true;
+    const t = window.setTimeout(() => {
+      fetch("/api/auth/providers")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!alive) return;
+          setChecked(true);
+          setConfig(data?.firebase && data?.config ? (data.config as Config) : null);
+        })
+        .catch(() => {
+          if (alive) setChecked(true);
+        });
+    }, 0);
+    return () => {
+      alive = false;
+      window.clearTimeout(t);
+    };
+  }, []);
 
   async function signIn() {
     if (busy) return;
@@ -56,7 +59,7 @@ export function GoogleSignIn({ next = "/wall" }: { next?: string }) {
     setError("");
 
     try {
-      const cfg = await ensureConfig();
+      const cfg = config;
       if (!cfg) {
         throw new Error(
           "Google sign-in is not configured on this deployment. Set the NEXT_PUBLIC_FIREBASE_* variables, then redeploy.",
@@ -87,7 +90,8 @@ export function GoogleSignIn({ next = "/wall" }: { next?: string }) {
       if (!res.ok) {
         // clear the popup's session so the next attempt is a clean consent
         await signOut(auth).catch(() => undefined);
-        throw new Error(String(data.error ?? "Google sign-in was refused."));
+        const code = data.code ? ` [${data.code}]` : "";
+        throw new Error(`${String(data.error ?? "Google sign-in was refused.")}${code}`);
       }
 
       // navigate with a full load so the server renders with the new session

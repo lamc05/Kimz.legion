@@ -9,6 +9,32 @@ import { firebaseConfigured, verifyFirebaseIdToken } from "@/lib/firebase";
 export const dynamic = "force-dynamic";
 
 /**
+ * Human wording for each verification failure. The codes come from the
+ * verifier itself, so a failed sign-in reports *why* instead of a generic
+ * message — this is how the last outage was diagnosed in one round instead
+ * of five.
+ */
+const REASONS: Record<string, string> = {
+  not_configured: "Firebase sign-in is not configured on this deployment.",
+  missing_token: "No Google credential arrived. Please try again.",
+  rejected: "Google rejected that sign-in credential.",
+  no_account: "Google verified the token but returned no account.",
+  email_unverified:
+    "Your Google account's email is not verified. Verify it with Google, then try again.",
+  network: "Could not reach Google to verify the sign-in.",
+};
+
+/** Codes we are happy to echo back — never raw provider internals. */
+const SAFE_CODES = new Set([
+  "not_configured",
+  "missing_token",
+  "rejected",
+  "no_account",
+  "email_unverified",
+  "network",
+]);
+
+/**
  * Exchanges a verified Firebase ID token for a Kimz Legion session.
  *
  * Account resolution mirrors the Google callback exactly — firebase uid first,
@@ -21,23 +47,33 @@ export async function POST(req: Request) {
 
   if (!firebaseConfigured()) {
     return NextResponse.json(
-      { error: "Firebase sign-in is not configured on this deployment." },
+      { error: REASONS.not_configured, code: "not_configured" },
       { status: 503 },
     );
   }
 
   const idToken = String(body.idToken ?? "");
-  if (!idToken) return NextResponse.json({ error: "Missing credential." }, { status: 401 });
+  if (!idToken) {
+    return NextResponse.json({ error: REASONS.missing_token, code: "missing_token" }, { status: 401 });
+  }
 
   const next = typeof body.next === "string" ? body.next : "";
   const target =
     next.startsWith("/") && !next.startsWith("/enter") && next !== "/" ? next : "/wall";
 
   // the only step that matters — never trust the browser's claims directly
-  const verified = await verifyFirebaseIdToken(idToken);
-  if (!verified) {
-    return NextResponse.json({ error: "Google could not verify that sign-in." }, { status: 401 });
+  const verdict = await verifyFirebaseIdToken(idToken);
+  if (!verdict.ok) {
+    const message = SAFE_CODES.has(verdict.code)
+      ? (REASONS[verdict.code] ?? "Google could not verify that sign-in.")
+      : "Google could not verify that sign-in.";
+    return NextResponse.json(
+      { error: message, code: verdict.code },
+      { status: 401 },
+    );
   }
+
+  const verified = verdict.user;
 
   await ensureSeeded();
 

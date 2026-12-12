@@ -8,7 +8,9 @@
  *      └──── Firebase ID token ◀──────┘
  *           │
  *           ▼  POST /api/auth/firebase
- *      server ──verifies with Google──▶ session cookie / token
+ *      server ──accounts:lookup──▶ Google validates the token
+ *           │
+ *           ▼  session cookie / token
  *
  * The browser's ID token is **never trusted on its own**. The server replays
  * it to Google's `securetoken` endpoint, which validates the signature, the
@@ -49,11 +51,15 @@ export type VerifiedFirebaseUser = {
 /**
  * Verifies an ID token by handing it back to Google.
  *
- * `securetoken` validates the JWT signature, `aud` (the API key) and `iss`
- * (`https://securetoken.google.com/<project>`) before answering, so the uid it
- * returns is authoritative. The accompanying `id_token` was minted by Google
- * in exchange for that validated assertion, so its payload claims — used here
- * only for email linking — are trustworthy; they are never used as identity.
+ * `accounts:lookup` validates the JWT signature, the audience (this project's
+ * API key) and the expiry before answering, so the `localId` it returns is
+ * authoritative — it, and nothing the browser claimed, keys the account. The
+ * email comes back from the same verified response and is used only for
+ * linking an existing password account, never as identity.
+ *
+ * Deliberately not `securetoken.googleapis.com/v1/securetoken`: that is a
+ * token *refresh* endpoint and answers 404 HTML to a verification request,
+ * which silently failed every sign-in.
  */
 export async function verifyFirebaseIdToken(
   idToken: string,
@@ -62,44 +68,41 @@ export async function verifyFirebaseIdToken(
   if (!apiKey || !idToken) return null;
 
   try {
+    // `accounts:lookup` is Google's documented way to validate an ID token
+    // without the Admin SDK: it checks the signature, the audience (the API
+    // key) and the expiry, and answers with the account it belongs to.
+    //
+    // NB: `securetoken.googleapis.com/v1/securetoken` returns 404 HTML — it
+    // is a token *refresh* endpoint, not a verifier, and using it here is
+    // what made every sign-in fail with "could not verify".
     const res = await fetch(
-      `https://securetoken.googleapis.com/v1/securetoken?key=${encodeURIComponent(apiKey)}`,
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-          assertion: idToken,
-        }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idToken }),
         signal: AbortSignal.timeout(20_000),
       },
     );
     if (!res.ok) return null;
 
     const data = (await res.json()) as {
-      user_id?: string;
-      id_token?: string;
-      project_id?: string;
+      users?: Array<{
+        localId?: string;
+        email?: string;
+        emailVerified?: boolean;
+      }>;
     };
-    if (!data.user_id) return null;
 
-    return { uid: data.user_id, email: extractEmail(data.id_token) };
-  } catch {
-    return null;
-  }
-}
+    const account = data.users?.[0];
+    if (!account?.localId) return null;
+    // an unverified email must never be used to link accounts
+    if (account.email && account.emailVerified === false) return null;
 
-/** Reads the `email` claim out of a Google-minted id_token payload. */
-function extractEmail(idToken?: string): string | null {
-  if (!idToken) return null;
-  const parts = idToken.split(".");
-  if (parts.length < 2) return null;
-  try {
-    const payload = JSON.parse(
-      Buffer.from(parts[1].replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8"),
-    ) as { email?: string; email_verified?: boolean };
-    if (!payload.email || payload.email_verified === false) return null;
-    return payload.email.toLowerCase();
+    return {
+      uid: account.localId,
+      email: account.email ? account.email.toLowerCase() : null,
+    };
   } catch {
     return null;
   }

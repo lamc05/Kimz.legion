@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { createSession, normalizeHandle, requestIsHttps } from "@/lib/auth";
+import { allocateUser, findUserByEmail } from "@/lib/allocate";
 import { ensureSeeded } from "@/lib/seed";
 import { firebaseConfigured, verifyFirebaseIdToken } from "@/lib/firebase";
 
@@ -86,12 +87,7 @@ export async function POST(req: Request) {
 
   // 2. same email used before? link it rather than create a second account
   if (!user && verified.email) {
-    const [byEmail] = await db
-      .select({ id: users.id, handle: users.handle, firebaseUid: users.firebaseUid })
-      .from(users)
-      .where(eq(users.email, verified.email))
-      .limit(1);
-
+    const byEmail = await findUserByEmail(verified.email);
     if (byEmail) {
       if (!byEmail.firebaseUid) {
         await db
@@ -105,25 +101,17 @@ export async function POST(req: Request) {
 
   // 3. brand-new anonymous member
   if (!user) {
-    let handle = normalizeHandle(`f_${verified.uid.slice(0, 10)}`);
-    const clash = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(users.handle, handle))
-      .limit(1);
-    if (clash.length) handle = `${handle}_${Math.floor(Math.random() * 900 + 100)}`;
-
-    const [created] = await db
-      .insert(users)
-      .values({
-        email: verified.email ?? `${verified.uid}@firebase.local`,
-        passwordHash: "", // password sign-in is not available for this account
-        handle,
-        firebaseUid: verified.uid,
-        note: "",
-      })
-      .returning({ id: users.id, handle: users.handle });
-
+    const created = await allocateUser({
+      handle: normalizeHandle(`f_${verified.uid.slice(0, 10)}`),
+      email: verified.email ?? `${verified.uid}@firebase.local`,
+      firebaseUid: verified.uid,
+    });
+    if (!created.ok) {
+      return NextResponse.json(
+        { error: "Could not create your account right now. Please try again." },
+        { status: 503 },
+      );
+    }
     user = { id: created.id, handle: created.handle };
   }
 

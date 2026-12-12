@@ -3,6 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { circles, memberships } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
+import { isUuid } from "@/lib/id";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,7 @@ export async function POST(req: Request, { params }: Ctx) {
   const user = await getCurrentUser(req);
   if (!user) return NextResponse.json({ error: "Not signed in." }, { status: 401 });
   const { id } = await params;
+  if (!isUuid(id)) return NextResponse.json({ error: "No such circle." }, { status: 404 });
 
   const [circle] = await db.select({ id: circles.id }).from(circles).where(eq(circles.id, id)).limit(1);
   if (!circle) return NextResponse.json({ error: "No such circle." }, { status: 404 });

@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { createSession, hashPassword, normalizeHandle, requestIsHttps } from "@/lib/auth";
+import { allocateUser } from "@/lib/allocate";
 import { ensureSeeded } from "@/lib/seed";
 import { checkAuthRate, clientIp } from "@/lib/rate-limit";
 
@@ -37,26 +38,21 @@ export async function POST(req: Request) {
 
   await ensureSeeded();
 
-  const existing = await db
-    .select({ id: users.id })
-    .from(users)
-    .where(eq(users.email, email))
-    .limit(1);
-  if (existing.length)
-    return NextResponse.json({ error: "That email is already on the wall." }, { status: 409 });
-
-  let handle = requested;
-  const taken = await db
-    .select({ id: users.id })
-    .from(users)
-    .where(eq(users.handle, handle))
-    .limit(1);
-  if (taken.length) handle = `${requested}_${Math.floor(Math.random() * 900 + 100)}`;
-
-  const [user] = await db
-    .insert(users)
-    .values({ email, passwordHash: await hashPassword(password), handle })
-    .returning({ id: users.id, handle: users.handle });
+  let user: { id: string; handle: string } | undefined;
+  const created = await allocateUser({ handle: requested, email, passwordHash: await hashPassword(password) });
+  if (!created.ok) {
+    return NextResponse.json(
+      { error: created.reason === "email_taken" ? "That email is already on the wall." : "Could not create your account right now." },
+      { status: created.reason === "email_taken" ? 409 : 503 },
+    );
+  }
+  user = { id: created.id, handle: created.handle };
+  if (!user) {
+    return NextResponse.json(
+      { error: "Could not allocate a handle right now. Please try again." },
+      { status: 503 },
+    );
+  }
 
   const token = await createSession(user.id, requestIsHttps(req));
   return NextResponse.json({ ok: true, handle: user.handle, token });

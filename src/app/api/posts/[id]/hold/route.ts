@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { and, eq, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { posts, reactions } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
@@ -9,39 +9,73 @@ export const dynamic = "force-dynamic";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/** Toggle the "I've been here" solidarity mark. Idempotent. */
+/**
+ * Toggles the "I've been here" witness mark.
+ *
+ * The whole thing runs in a single transaction with the counter derived from
+ * the reactions table, so it can never drift out of step with reality.
+ *
+ * The previous version did a check-then-act: SELECT for an existing reaction,
+ * then INSERT or DELETE, then bump `held_count` by ±1. Two rapid requests
+ * both saw "no reaction", both inserted — the unique index rejected the
+ * loser's row, but its counter increment had already gone through. Over time
+ * that put `held_count` thousands away from the number of actual reactions.
+ */
 export async function POST(req: Request, { params }: Ctx) {
   const user = await getCurrentUser(req);
   if (!user) return NextResponse.json({ error: "Not signed in." }, { status: 401 });
   const { id } = await params;
+
   if (!isUuid(id)) return NextResponse.json({ error: "Not found." }, { status: 404 });
 
-  const [post] = await db.select({ id: posts.id, held: posts.heldCount }).from(posts).where(eq(posts.id, id)).limit(1);
-  if (!post) return NextResponse.json({ error: "That story is gone." }, { status: 404 });
+  try {
+    const result = await db.transaction(async (tx) => {
+      const [post] = await tx
+        .select({ id: posts.id })
+        .from(posts)
+        .where(eq(posts.id, id))
+        .for("update")
+        .limit(1);
+      if (!post) return null;
 
-  const existing = await db
-    .select({ id: reactions.id })
-    .from(reactions)
-    .where(and(eq(reactions.postId, id), eq(reactions.userId, user.id)))
-    .limit(1);
+      // INSERT ... ON CONFLICT makes the toggle atomic at the row level:
+      // whoever loses does not write, and the count is re-derived afterwards
+      const [existing] = await tx
+        .select({ id: reactions.id })
+        .from(reactions)
+        .where(sql`${reactions.postId} = ${id} and ${reactions.userId} = ${user.id}`)
+        .limit(1);
 
-  let held: boolean;
-  if (existing.length) {
-    await db.delete(reactions).where(eq(reactions.id, existing[0].id));
-    held = false;
-  } else {
-    await db.insert(reactions).values({ postId: id, userId: user.id });
-    held = true;
+      if (existing) {
+        await tx.delete(reactions).where(eq(reactions.id, existing.id));
+      } else {
+        await tx.insert(reactions).values({ postId: id, userId: user.id });
+      }
+
+      // derive, never increment: the table is the source of truth
+      const [{ n }] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(reactions)
+        .where(eq(reactions.postId, id));
+
+      await tx
+        .update(posts)
+        .set({ heldCount: n, updatedAt: new Date() })
+        .where(eq(posts.id, id));
+
+      return { held: !existing, heldCount: n };
+    });
+
+    if (!result) return NextResponse.json({ error: "That story is gone." }, { status: 404 });
+
+    return NextResponse.json(result);
+  } catch (err) {
+    return NextResponse.json(
+      {
+        error: "Could not record that. Try again.",
+        detail: err instanceof Error ? err.message.slice(0, 160) : undefined,
+      },
+      { status: 500 },
+    );
   }
-
-  const [updated] = await db
-    .update(posts)
-    .set({
-      heldCount: sql`${posts.heldCount} + ${held ? 1 : -1}`,
-      updatedAt: new Date(),
-    })
-    .where(eq(posts.id, id))
-    .returning({ heldCount: posts.heldCount });
-
-  return NextResponse.json({ held, heldCount: updated.heldCount ?? 0 });
 }

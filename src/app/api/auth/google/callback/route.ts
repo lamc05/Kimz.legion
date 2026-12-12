@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { createSession, normalizeHandle, requestIsHttps } from "@/lib/auth";
+import { allocateUser, findUserByEmail } from "@/lib/allocate";
 import { ensureSeeded } from "@/lib/seed";
 import { exchangeCode, googleConfigured } from "@/lib/google";
 import { canonicalOrigin } from "@/lib/origin";
@@ -65,12 +66,7 @@ export async function GET(req: Request) {
 
   // 2. same email used with a password before? link it rather than duplicate
   if (!user) {
-    const [byEmail] = await db
-      .select({ id: users.id, handle: users.handle, googleId: users.googleId })
-      .from(users)
-      .where(eq(users.email, profile.email))
-      .limit(1);
-
+    const byEmail = await findUserByEmail(profile.email);
     if (byEmail) {
       if (!byEmail.googleId) {
         await db
@@ -84,25 +80,12 @@ export async function GET(req: Request) {
 
   // 3. brand-new anonymous member — Google's name is never used as the handle
   if (!user) {
-    let handle = normalizeHandle(`g_${profile.sub.slice(0, 10)}`);
-    const clash = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(users.handle, handle))
-      .limit(1);
-    if (clash.length) handle = `${handle}_${Math.floor(Math.random() * 900 + 100)}`;
-
-    const [created] = await db
-      .insert(users)
-      .values({
-        email: profile.email,
-        passwordHash: "", // password login is disabled for this account
-        handle,
-        googleId: profile.sub,
-        note: "",
-      })
-      .returning({ id: users.id, handle: users.handle });
-
+    const created = await allocateUser({
+      handle: normalizeHandle(`g_${profile.sub.slice(0, 10)}`),
+      email: profile.email,
+      googleId: profile.sub,
+    });
+    if (!created.ok) return fail(origin, "handle_unavailable");
     user = { id: created.id, handle: created.handle };
   }
 

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { and, eq, inArray, sql } from "drizzle-orm";
+import { isUuid } from "@/lib/id";
 import { db } from "@/db";
 import { media as mediaTable, posts } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
@@ -64,8 +65,10 @@ export async function POST(req: Request) {
     .returning({ id: posts.id });
 
   // claim any pending uploads this member owns — never someone else's
+  // keep only well-formed ids: a malformed one would make Postgres throw a
+  // malformed-UUID syntax error inside the update, surfacing as a 500
   const mediaIds = Array.isArray(body.mediaIds)
-    ? body.mediaIds.map((m: unknown) => String(m)).filter(Boolean).slice(0, 4)
+    ? body.mediaIds.map((m: unknown) => String(m)).filter(isUuid).slice(0, 4)
     : [];
   if (mediaIds.length) {
     await db

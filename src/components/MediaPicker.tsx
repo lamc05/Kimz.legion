@@ -1,8 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Image as ImageIcon, Mic, Video, X, Upload, AlertTriangle } from "lucide-react";
+import { Image as ImageIcon, Mic, Video, X, Upload, AlertTriangle, Camera } from "lucide-react";
 import { api } from "@/lib/session";
+import { CameraCapture } from "./CameraCapture";
 import { toast } from "./toast";
 
 export type PendingMedia = {
@@ -42,9 +43,12 @@ export function MediaPicker({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [dragging, setDragging] = useState(false);
+  const [camera, setCamera] = useState(false);
 
-  async function handleFiles(list: FileList | null) {
-    if (!list?.length || busy) return;
+  // One upload path for files from disk, from drag-and-drop and from the
+  // camera, so validation and the size ceiling apply identically to all three.
+  async function handleFiles(list: FileList | File[] | null) {
+    if (!list || !list.length || busy) return;
     setError("");
     setBusy(true);
 
@@ -111,14 +115,24 @@ export function MediaPicker({
         <p className="font-body text-[0.9375rem] text-ink/60">
           drop files here, or
         </p>
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
-          disabled={busy}
-          className="label border border-ink/40 px-3 py-2 text-ink/70 transition-colors hover:border-stamp hover:text-stamp disabled:opacity-50"
-        >
-          {busy ? "uploading…" : "choose files"}
-        </button>
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <button
+            type="button"
+            onClick={() => inputRef.current?.click()}
+            disabled={busy}
+            className="label border border-ink/40 px-3 py-2 text-ink/70 transition-colors hover:border-stamp hover:text-stamp disabled:opacity-50"
+          >
+            {busy ? "uploading…" : "choose files"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setCamera(true)}
+            disabled={busy}
+            className="label flex items-center gap-1.5 border border-ink/40 px-3 py-2 text-ink/70 transition-colors hover:border-stamp hover:text-stamp disabled:opacity-50"
+          >
+            <Camera size={13} /> camera
+          </button>
+        </div>
         <input
           ref={inputRef}
           type="file"
@@ -177,6 +191,20 @@ export function MediaPicker({
             );
           })}
         </ul>
+      )}
+
+      {camera && (
+        <CameraCapture
+          onClose={() => setCamera(false)}
+          onFile={(file) => {
+            setCamera(false);
+            void handleFiles([file]);
+          }}
+          onUnsupported={(reason) => {
+            setCamera(false);
+            setError(reason);
+          }}
+        />
       )}
     </div>
   );

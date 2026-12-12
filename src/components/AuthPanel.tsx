@@ -298,25 +298,10 @@ export function AuthPanel({ next }: { next?: string }) {
           <span className="h-px flex-1 bg-taupe/35" />
         </div>
 
-        {/* Firebase when configured, otherwise the raw Google OAuth redirect,
-            otherwise nothing — a button that would 503 is worse than absent. */}
-        {providers?.firebase ? (
-          <GoogleSignIn next={dest} />
-        ) : providers?.google ? (
-          <a
-            href="/api/auth/google"
-            className="label flex w-full items-center justify-center gap-2.5 border border-taupe/55 bg-corridor px-4 py-3.5 text-paper transition-colors hover:border-paper/70"
-          >
-            <GoogleMark />
-            continue with google
-          </a>
-        ) : providers ? (
-          <p className="border border-dashed border-taupe/50 px-3 py-2.5 text-center font-mono text-[0.6875rem] leading-relaxed text-taupe">
-            Google sign-in is not configured on this deployment.
-          </p>
-        ) : (
-          <div className="skeleton h-[50px] w-full" />
-        )}
+        {/* GoogleSignIn asks the providers endpoint itself and renders the
+            right thing for this deployment, including handling the pop-up →
+            redirect fallback. Nothing here needs to know the details. */}
+        <GoogleSignIn next={dest} />
 
         <p className="border-t border-taupe/40 pt-3 font-body text-[0.9375rem] leading-relaxed text-taupe">
           {mode === "login"

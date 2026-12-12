@@ -1,5 +1,5 @@
 {
-  "name": "nextjs-postgresql-template",
+  "name": "kimz-legion",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -32,5 +32,8 @@
     "postcss": "8.5.23",
     "tailwindcss": "4.1.17",
     "typescript": "5.9.3"
+  },
+  "engines": {
+    "node": ">=22.0.0"
   }
 }

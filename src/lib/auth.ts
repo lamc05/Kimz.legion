@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { and, eq, gt } from "drizzle-orm";
 import { db } from "@/db";
 import { sessions, users, type User } from "@/db/schema";
+import { runMaintenance } from "./maintenance";
 
 const COOKIE = "kl_session";
 const THIRTY_DAYS = 60 * 60 * 24 * 30;
@@ -39,6 +40,7 @@ export function requestIsHttps(req: Request) {
  * the fallback (see getCurrentUser).
  */
 export async function createSession(userId: string, secure = false) {
+  runMaintenance(); // opportunistic cleanup of expired sessions
   const token = randomBytes(32).toString("hex");
   const expiresAt = new Date(Date.now() + THIRTY_DAYS * 1000);
   await db.insert(sessions).values({ token, userId, expiresAt });

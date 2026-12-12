@@ -9,7 +9,6 @@ import { setToken } from "@/lib/session";
 
 type Mode = "login" | "signup";
 
-const DEMO_EMAIL = "demo@legion.org";
 
 /** Human wording for the reasons Google's callback can bounce back. */
 const GOOGLE_ERRORS: Record<string, string> = {
@@ -22,7 +21,6 @@ const GOOGLE_ERRORS: Record<string, string> = {
     "Google did not accept that sign-in. Check that your account's email is verified.",
   access_denied: "Google refused the permission. Try a different Google account.",
 };
-const DEMO_PASSWORD = "wallpaper";
 
 /**
  * Enter the wall.
@@ -51,8 +49,8 @@ function cleanNext(raw: string | undefined) {
 export function AuthPanel({ next }: { next?: string }) {
   const dest = cleanNext(next);
   const [mode, setMode] = useState<Mode>("login");
-  const [email, setEmail] = useState(DEMO_EMAIL);
-  const [password, setPassword] = useState(DEMO_PASSWORD);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [handle, setHandle] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -96,17 +94,11 @@ export function AuthPanel({ next }: { next?: string }) {
     if (m === mode) return;
     setMode(m);
     setError("");
-    // never carry the demo credentials into a brand-new account form — signing
-    // up with them just collides with the seeded demo member
-    if (m === "signup") {
-      setEmail("");
-      setPassword("");
-      setHandle("");
-    } else {
-      setEmail(DEMO_EMAIL);
-      setPassword(DEMO_PASSWORD);
-      setHandle("");
-    }
+    // clear whatever was typed, so switching modes never carries a half-filled
+    // form into the other flow
+    setEmail("");
+    setPassword("");
+    setHandle("");
   }
 
   /** Our own checks, so every failure explains itself instead of being blocked silently by the browser. */
@@ -326,24 +318,11 @@ export function AuthPanel({ next }: { next?: string }) {
           <div className="skeleton h-[50px] w-full" />
         )}
 
-        <div className="border-t border-taupe/40 pt-3">
-          <p className="label text-taupe">
-            {mode === "login" ? "demo member, already filled in" : "or try the wall first"}
-          </p>
-          {mode === "login" ? (
-            <p className="mt-1.5 font-mono text-[0.75rem] leading-relaxed text-taupe-2">
-              {DEMO_EMAIL} · {DEMO_PASSWORD}
-            </p>
-          ) : (
-            <button
-              type="button"
-              onClick={() => switchMode("login")}
-              className="mt-1.5 font-mono text-[0.75rem] text-taupe-2 underline decoration-taupe underline-offset-4 transition-colors hover:text-paper"
-            >
-              use the demo member instead →
-            </button>
-          )}
-        </div>
+        <p className="border-t border-taupe/40 pt-3 font-body text-[0.9375rem] leading-relaxed text-taupe">
+          {mode === "login"
+            ? "Sign in with Google above, or with the email and password you signed up with."
+            : "No name, no photo, no phone number. A handle is the whole signup."}
+        </p>
       </form>
     </div>
   );

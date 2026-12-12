@@ -1,3 +1,4 @@
+import { randomBytes } from "crypto";
 import { eq, sql } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { db } from "@/db";
@@ -467,17 +468,22 @@ async function runSeed(): Promise<boolean> {
     return false;
   }
 
-  const passwordHash = await bcrypt.hash("wallpaper", 10);
+  /**
+   * Seeded members are fictional, so their passwords must be unknowable —
+   * otherwise anyone who reads this repository could sign in as one and post
+   * under a handle that looks like a real person. A fresh random value per
+   * member, never logged, never returned.
+   */
+  const passwordHash = await bcrypt.hash(randomBytes(24).toString("base64url"), 10);
 
   const insertedUsers = await db
     .insert(users)
     .values(
       HANDLES.map((handle, i) => ({
         handle,
-        email:
-          i === 0
-            ? "demo@legion.org"
-            : `${handle.replace(/_/g, ".")}@members.legion.org`,
+        // these addresses are fictional and unreachable; they exist only to
+        // satisfy the unique constraint
+        email: `${handle.replace(/_/g, ".")}@members.legion.org`,
         passwordHash,
         carries:
           i === 0
@@ -494,10 +500,7 @@ async function runSeed(): Promise<boolean> {
                 "identity",
                 "family",
               ] as string[]).slice(i % 5, (i % 5) + 3),
-        note:
-          i === 0
-            ? "Demo account — everything on this wall is fictional except how it feels."
-            : "",
+        note: "",
       })),
     )
     .returning({ id: users.id, handle: users.handle });

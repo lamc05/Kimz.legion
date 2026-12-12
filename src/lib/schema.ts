@@ -64,6 +64,8 @@ const STATEMENTS: string[] = [
   "CREATE TABLE IF NOT EXISTS media (\n  id uuid DEFAULT gen_random_uuid() NOT NULL,\n  post_id uuid REFERENCES posts(id) ON DELETE CASCADE,\n  uploader_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n  kind media_kind NOT NULL,\n  url text NOT NULL,\n  pathname text NOT NULL,\n  mime_type character varying(128) NOT NULL,\n  bytes integer NOT NULL,\n  alt text DEFAULT ''::text NOT NULL,\n  created_at timestamp with time zone DEFAULT now() NOT NULL\n);",
   "CREATE INDEX IF NOT EXISTS media_post_idx ON media (post_id);",
   "CREATE INDEX IF NOT EXISTS media_uploader_idx ON media (uploader_id);",
+  "CREATE TABLE IF NOT EXISTS rate_limits (\n  id uuid DEFAULT gen_random_uuid() NOT NULL,\n  key character varying(128) NOT NULL,\n  count integer DEFAULT 0 NOT NULL,\n  reset_at timestamp with time zone NOT NULL\n);",
+  "CREATE UNIQUE INDEX IF NOT EXISTS rate_limits_key_uq ON rate_limits (key);",
 ];
 
 let running: Promise<void> | null = null;

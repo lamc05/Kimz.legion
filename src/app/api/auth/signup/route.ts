@@ -22,7 +22,7 @@ export async function POST(req: Request) {
       : normalizeHandle(rawHandle);
 
   // throttle before doing any work — this is an unauthenticated write path
-  const throttled = checkAuthRate(req, email || clientIp(req));
+  const throttled = await checkAuthRate(req, email || clientIp(req));
   if (throttled) return NextResponse.json({ error: throttled }, { status: 429 });
 
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))

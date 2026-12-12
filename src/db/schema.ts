@@ -237,6 +237,17 @@ export const notifications = pgTable(
   (t) => [index("notifications_user_idx").on(t.userId, t.read)],
 );
 
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    key: varchar("key", { length: 128 }).notNull(),
+    count: integer("count").notNull().default(0),
+    resetAt: timestamp("reset_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [uniqueIndex("rate_limits_key_uq").on(t.key)],
+);
+
 export type User = typeof users.$inferSelect;
 export type Post = typeof posts.$inferSelect;
 export type Reply = typeof replies.$inferSelect;

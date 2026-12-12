@@ -1,57 +1,68 @@
+import { sql } from "drizzle-orm";
+import { db } from "@/db";
+import { rateLimits } from "@/db/schema";
+import { clientIp } from "./ip";
+
 /**
  * Fixed-window rate limiting for the authentication endpoints.
  *
- * Sign in / sign up are the only unauthenticated write paths in the app, so
- * they are the only ones that need throttling. Attempts are tracked in memory
- * per process — correct for a single Node instance, which is how this app is
- * deployed. Behind multiple replicas, swap this for a shared store
- * (Redis, or the `login_attempts` table) without changing the call sites.
+ * State lives in Postgres rather than memory, because on serverless each
+ * function instance keeps its own Map — a limit of 8 attempts becomes 8 × N
+ * instances, and a cold start wipes it entirely. A database row is shared by
+ * every instance, so the limit means what it says.
+ *
+ * Cost: one write per attempt, only on the two unauthenticated auth
+ * endpoints. Everything else is untouched.
  */
 
-type Bucket = { count: number; resetAt: number };
-
-const WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+const WINDOW_MS = 15 * 60 * 1000;
 const MAX_PER_IP = 40;
 const MAX_PER_IDENTIFIER = 8;
 
-const buckets = new Map<string, Bucket>();
+/** Counts this attempt atomically and returns the resulting bucket. */
+async function hit(key: string, now: Date): Promise<{ count: number; resetAt: Date }> {
+  const resetAt = new Date(now.getTime() + WINDOW_MS);
 
-/** Bounded so a long-running process cannot grow this without limit. */
-const MAX_BUCKETS = 10_000;
+  const [row] = await db
+    .insert(rateLimits)
+    .values({ key, count: 1, resetAt })
+    .onConflictDoUpdate({
+      target: rateLimits.key,
+      set: {
+        count: sql`case when ${rateLimits.resetAt} > ${now.toISOString()}::timestamptz
+                       then ${rateLimits.count} + 1 else 1 end`,
+        resetAt: sql`greatest(${rateLimits.resetAt}, ${resetAt.toISOString()}::timestamptz)`,
+      },
+    })
+    .returning({ count: rateLimits.count, resetAt: rateLimits.resetAt });
 
-function hit(key: string, max: number, now: number): boolean {
-  const existing = buckets.get(key);
-  if (!existing || existing.resetAt <= now) {
-    if (buckets.size > MAX_BUCKETS) buckets.clear();
-    buckets.set(key, { count: 1, resetAt: now + WINDOW_MS });
-    return true;
-  }
-  existing.count += 1;
-  return existing.count <= max;
+  return { count: row?.count ?? 1, resetAt: row?.resetAt ?? resetAt };
 }
 
-export function clientIp(req: Request): string {
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0].trim();
-  return req.headers.get("x-real-ip") ?? "unknown";
-}
+/**
+ * Returns `null` when the attempt is allowed, or a message to send back.
+ * Records the attempt either way.
+ */
+export async function checkAuthRate(
+  req: Request,
+  identifier: string,
+): Promise<string | null> {
+  const now = new Date();
+  const id = identifier.toLowerCase();
 
-/** Returns `null` when allowed, or a message to return to the caller. */
-export function checkAuthRate(req: Request, identifier: string): string | null {
-  const now = Date.now();
-  const ip = clientIp(req);
-  const key = `ip:${ip}`;
-  const idKey = `id:${identifier.toLowerCase()}`;
+  const [byIp, byId] = await Promise.all([
+    hit(`ip:${clientIp(req)}`, now),
+    hit(`id:${id}`, now),
+  ]);
 
-  if (!hit(key, MAX_PER_IP, now))
+  if (byIp.count > MAX_PER_IP) {
     return "Too many attempts from this device. Try again in a few minutes.";
-  if (!hit(idKey, MAX_PER_IDENTIFIER, now))
+  }
+  if (byId.count > MAX_PER_IDENTIFIER) {
     return "Too many attempts for that account. Try again in a few minutes.";
+  }
 
   return null;
 }
 
-/** Test/admin helper — clears state between runs. */
-export function resetRateLimit() {
-  buckets.clear();
-}
+export { clientIp };

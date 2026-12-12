@@ -19,7 +19,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Enter your email and password." }, { status: 400 });
 
   // throttle before touching the database — sign in is unauthenticated
-  const throttled = checkAuthRate(req, email || clientIp(req));
+  const throttled = await checkAuthRate(req, email || clientIp(req));
   if (throttled) return NextResponse.json({ error: throttled }, { status: 429 });
 
   await ensureSeeded();

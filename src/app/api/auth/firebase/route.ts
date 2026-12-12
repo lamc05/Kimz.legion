@@ -102,7 +102,8 @@ export async function POST(req: Request) {
   // 3. brand-new anonymous member
   if (!user) {
     const created = await allocateUser({
-      handle: normalizeHandle(`f_${verified.uid.slice(0, 10)}`),
+      // let allocateUser generate a readable anonymous handle
+      handle: "",
       email: verified.email ?? `${verified.uid}@firebase.local`,
       firebaseUid: verified.uid,
     });

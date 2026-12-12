@@ -81,7 +81,8 @@ export async function GET(req: Request) {
   // 3. brand-new anonymous member — Google's name is never used as the handle
   if (!user) {
     const created = await allocateUser({
-      handle: normalizeHandle(`g_${profile.sub.slice(0, 10)}`),
+      // let allocateUser generate a readable anonymous handle
+      handle: "",
       email: profile.email,
       googleId: profile.sub,
     });

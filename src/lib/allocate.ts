@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { randomBytes } from "crypto";
+import { generateHandle } from "./handle";
 
 /**
  * Allocates a unique handle by attempting the insert directly.
@@ -29,8 +30,10 @@ export async function allocateUser(input: {
   for (let attempt = 0; attempt < 5; attempt++) {
     const handle =
       attempt === 0
-        ? input.handle
-        : `${input.handle}_${randomBytes(2).toString("hex")}`;
+        ? // a caller-supplied handle is honoured; otherwise generate a readable
+          // anonymous one rather than a fragment of an opaque uid
+          input.handle || generateHandle()
+        : `${input.handle || generateHandle()}_${randomBytes(2).toString("hex")}`;
 
     try {
       const [row] = await db

@@ -23,6 +23,13 @@ export const users = pgTable(
      * orphan the account. Nullable — password accounts never have one.
      */
     googleId: varchar("google_id", { length: 64 }),
+    /**
+     * Firebase Authentication's uid, when the member signed in through the
+     * Firebase Google provider. Distinct from `google_id`: raw OAuth yields
+     * Google's `sub`, Firebase yields its own stable uid for the same person,
+     * and conflating them would create duplicate accounts.
+     */
+    firebaseUid: varchar("firebase_uid", { length: 64 }),
     handle: varchar("handle", { length: 40 }).notNull(),
     carries: text("carries").array().notNull().default([]),
     note: text("note").notNull().default(""),

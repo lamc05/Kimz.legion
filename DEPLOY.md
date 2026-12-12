@@ -119,6 +119,45 @@ environment — check **Settings → Environment Variables**.
 
 ---
 
+## 4b. Sign in with Google (Firebase — recommended)
+
+The **continue with google** button uses Firebase Authentication and only
+appears once it is configured, so visitors never see a button that would fail.
+
+1. **console.firebase.google.com** → **Add project** (Analytics not needed)
+2. **Add a Web app** (`</>` icon) → copy the four config values
+3. **Authentication → Sign-in method → Google → Enable** → save
+4. **Authentication → Settings → Authorized domains** → add your domain
+   (`.vercel.app` is already listed)
+5. **Vercel → Environment Variables** → add all four, then **Redeploy**:
+
+   | Name |
+   |---|
+   | `NEXT_PUBLIC_FIREBASE_API_KEY` |
+   | `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` |
+   | `NEXT_PUBLIC_FIREBASE_PROJECT_ID` |
+   | `NEXT_PUBLIC_FIREBASE_APP_ID` |
+
+### Alternative: raw Google OAuth (no Firebase)
+
+Set these two instead and the button uses the direct OAuth redirect — the app
+serves whichever is configured:
+
+| Name |
+|---|
+| `GOOGLE_CLIENT_ID` |
+| `GOOGLE_CLIENT_SECRET` |
+
+Authorized redirect URI must be exactly:
+`https://<your-domain>/api/auth/google/callback`
+
+### Optional: appear in Google Search
+
+1. **Google Search Console** → Add property → **Domain** → your domain
+2. Verify with the **HTML tag** method and copy the content value
+3. Set env var `GOOGLE_SITE_VERIFICATION` → redeploy
+4. Search Console → **Sitemaps** → submit `https://<your-domain>/sitemap.xml`
+
 ## 5. Continuous integration
 
 `.github/workflows/ci.yml` runs on every push and pull request:

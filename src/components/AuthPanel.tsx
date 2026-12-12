@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { LogIn, UserPlus, AlertCircle } from "lucide-react";
 import { GoogleMark } from "./Marks";
+import { GoogleSignIn } from "./GoogleSignIn";
 import { setToken } from "@/lib/session";
 
 type Mode = "login" | "signup";
@@ -56,6 +57,24 @@ export function AuthPanel({ next }: { next?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
+
+  // which sign-in providers this deployment has credentials for
+  const [providers, setProviders] = useState<{ firebase: boolean; google: boolean } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const t = window.setTimeout(() => {
+      fetch("/api/auth/providers")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (alive && d) setProviders({ firebase: !!d.firebase, google: !!d.google });
+        })
+        .catch(() => undefined);
+    }, 0);
+    return () => {
+      alive = false;
+      window.clearTimeout(t);
+    };
+  }, []);
 
   // Google redirects back to /enter?error=... when something went wrong
   useEffect(() => {
@@ -287,13 +306,25 @@ export function AuthPanel({ next }: { next?: string }) {
           <span className="h-px flex-1 bg-taupe/35" />
         </div>
 
-        <a
-          href="/api/auth/google"
-          className="label flex w-full items-center justify-center gap-2.5 border border-taupe/55 bg-corridor px-4 py-3.5 text-paper transition-colors hover:border-paper/70"
-        >
-          <GoogleMark />
-          continue with google
-        </a>
+        {/* Firebase when configured, otherwise the raw Google OAuth redirect,
+            otherwise nothing — a button that would 503 is worse than absent. */}
+        {providers?.firebase ? (
+          <GoogleSignIn next={dest} />
+        ) : providers?.google ? (
+          <a
+            href="/api/auth/google"
+            className="label flex w-full items-center justify-center gap-2.5 border border-taupe/55 bg-corridor px-4 py-3.5 text-paper transition-colors hover:border-paper/70"
+          >
+            <GoogleMark />
+            continue with google
+          </a>
+        ) : providers ? (
+          <p className="border border-dashed border-taupe/50 px-3 py-2.5 text-center font-mono text-[0.6875rem] leading-relaxed text-taupe">
+            Google sign-in is not configured on this deployment.
+          </p>
+        ) : (
+          <div className="skeleton h-[50px] w-full" />
+        )}
 
         <div className="border-t border-taupe/40 pt-3">
           <p className="label text-taupe">

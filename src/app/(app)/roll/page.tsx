@@ -4,8 +4,18 @@ import { getCurrentUser } from "@/lib/auth";
 import { ensureSeeded } from "@/lib/seed";
 import { countMembers, getMembers, ROLL_PAGE_SIZE } from "@/lib/queries";
 import { RollList } from "@/components/RollList";
+import { pageMeta, pageJsonLd } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
+
+export async function metadata() {
+  return pageMeta({
+    title: "The Roll — everyone who has written here",
+    description:
+      "Every anonymous member of Kimz Legion, by handle only. No photographs, no surnames, no locations — read anyone's public slips without following, counting or ranking them.",
+    path: "/roll",
+  });
+}
 
 export default async function RollPage({
   searchParams,
@@ -27,8 +37,16 @@ export default async function RollPage({
 
   const withStories = members.filter((m) => m.stories > 0).length;
 
+  const jsonLd = pageJsonLd({
+    name: "The Roll — Kimz Legion",
+    description: "Every anonymous member of the wall, listed by handle only.",
+    path: "/roll",
+    type: "CollectionPage",
+  });
+
   return (
     <div>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
       <div className="mb-10 grid gap-6 border-b border-taupe/35 pb-8 lg:grid-cols-[1.5fr_1fr] lg:items-end">
         <div>
           <p className="label text-stamp">everyone who has written here</p>

@@ -4,6 +4,7 @@ import { Bebas_Neue, IBM_Plex_Mono, Newsreader } from "next/font/google";
 import "./globals.css";
 import { Toasts } from "@/components/Toasts";
 import { canonicalOrigin } from "@/lib/origin";
+import { websiteJsonLd } from "@/lib/seo";
 
 const bebas = Bebas_Neue({
   weight: "400",
@@ -95,10 +96,18 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  // Google reads JSON-LD from a <script type="application/ld+json"> element;
+  // a <meta name="ld+json"> tag is not parsed at all.
+  const jsonLd = await websiteJsonLd();
+
   return (
     <html lang="en" className={`${bebas.variable} ${newsreader.variable} ${plex.variable}`}>
       <body className="min-h-dvh bg-corridor text-paper antialiased">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: jsonLd }}
+        />
         {children}
         <Toasts />
       </body>

@@ -3,8 +3,18 @@ import { getCurrentUser } from "@/lib/auth";
 import { ensureSeeded } from "@/lib/seed";
 import { getFeed } from "@/lib/queries";
 import { Feed } from "@/components/Feed";
+import { pageMeta, pageJsonLd } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
+
+export async function metadata() {
+  return pageMeta({
+    title: "Things people only say at 3am",
+    description:
+      "An anonymous wall for hardship — grief, money, relapse, caregiving, burnout. Real stories from people who have been there, with no names, no profiles and no likes. Read first; you do not have to say anything back.",
+    path: "/wall",
+  });
+}
 
 export default async function WallPage() {
   const user = await getCurrentUser();
@@ -12,8 +22,17 @@ export default async function WallPage() {
   const posts = await getFeed({ kind: "wall" }, { sort: "latest", viewerId: user?.id ?? null });
   const authed = !!user;
 
+  const jsonLd = pageJsonLd({
+    name: "The wall — Kimz Legion",
+    description:
+      "Anonymous stories about grief, money, relapse, caregiving and burnout, written by people who have lived them.",
+    path: "/wall",
+    type: "CollectionPage",
+  });
+
   return (
     <div>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
       <div className="mb-10 grid gap-6 border-b border-taupe/35 pb-8 lg:grid-cols-[1.5fr_1fr] lg:items-end">
         <div>
           <p className="label flex items-center gap-2 text-stamp">

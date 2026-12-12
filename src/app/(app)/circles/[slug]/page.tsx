@@ -6,8 +6,26 @@ import { ensureSeeded } from "@/lib/seed";
 import { getCircles, getFeed } from "@/lib/queries";
 import { Feed } from "@/components/Feed";
 import { JoinButton } from "@/components/CirclesBoard";
+import { pageMeta, pageJsonLd } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  const { slug } = await params;
+  const circles = await getCircles(null);
+  const circle = circles.find((c) => c.slug === slug);
+  if (!circle) return pageMeta({ title: "Circle not found", description: "This circle is not on the wall.", path: `/circles/${slug}`, index: false });
+
+  return pageMeta({
+    title: circle.name,
+    description: circle.blurb,
+    path: `/circles/${circle.slug}`,
+  });
+}
 
 export default async function CirclePage({
   params,
@@ -28,8 +46,16 @@ export default async function CirclePage({
   });
   const authed = !!user;
 
+  const jsonLd = pageJsonLd({
+    name: circle.name,
+    description: circle.blurb,
+    path: `/circles/${circle.slug}`,
+    type: "CollectionPage",
+  });
+
   return (
     <div>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
       <Link
         href="/circles"
         className="label mb-8 inline-flex items-center gap-2 text-taupe transition-colors hover:text-paper"

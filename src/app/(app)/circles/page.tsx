@@ -2,8 +2,18 @@ import { getCurrentUser } from "@/lib/auth";
 import { ensureSeeded } from "@/lib/seed";
 import { getCircles } from "@/lib/queries";
 import { CirclesBoard } from "@/components/CirclesBoard";
+import { pageMeta, pageJsonLd } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
+
+export async function metadata() {
+  return pageMeta({
+    title: "Circles",
+    description:
+      "Small rooms for specific hardships — caregivers at 3am, 90 days sober, first-generation at work, after a loss, money and shame. Join one and read the people who understand it.",
+    path: "/circles",
+  });
+}
 
 export default async function CirclesPage() {
   const user = await getCurrentUser();
@@ -12,8 +22,17 @@ export default async function CirclesPage() {
 
   const totalMembers = circles.reduce((sum, c) => sum + c.memberCount, 0);
 
+  const jsonLd = pageJsonLd({
+    name: "Circles — Kimz Legion",
+    description:
+      "Small, specific rooms for hardship: caregiving, sobriety, first-generation work, grief, money and immigration.",
+    path: "/circles",
+    type: "CollectionPage",
+  });
+
   return (
     <div>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
       <div className="mb-10 grid gap-6 border-b border-taupe/35 pb-8 lg:grid-cols-[1.5fr_1fr] lg:items-end">
         <div>
           <p className="label text-stamp">small rooms, on purpose</p>

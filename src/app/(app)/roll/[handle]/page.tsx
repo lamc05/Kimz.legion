@@ -6,8 +6,34 @@ import { ensureSeeded } from "@/lib/seed";
 import { getFeed, getMember, getNeighbourHandles } from "@/lib/queries";
 import { Feed } from "@/components/Feed";
 import { stampDate } from "@/lib/format";
+import { pageMeta, pageJsonLd } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ handle: string }>;
+}) {
+  const { handle } = await params;
+  const member = await getMember(handle, null);
+  if (!member) {
+    return pageMeta({
+      title: "Member not found",
+      description: "No such member on the wall.",
+      path: `/roll/${handle}`,
+      index: false,
+    });
+  }
+
+  return pageMeta({
+    title: `@${member.handle}`,
+    description:
+      member.note ||
+      `Anonymous member of Kimz Legion. ${member.stories} ${member.stories === 1 ? "story" : "stories"} and ${member.replies} replies, by handle only.`,
+    path: `/roll/${member.handle}`,
+  });
+}
 
 export default async function MemberPage({
   params,
@@ -32,8 +58,16 @@ export default async function MemberPage({
     member.handle,
   );
 
+  const jsonLd = pageJsonLd({
+    name: `@${member.handle}`,
+    description: member.note || "Anonymous member of Kimz Legion.",
+    path: `/roll/${member.handle}`,
+    type: "ProfilePage",
+  });
+
   return (
     <div>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
       <div className="mb-8 flex items-center justify-between gap-4">
         <Link
           href="/roll"

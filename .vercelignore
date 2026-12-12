@@ -1,0 +1,11 @@
+# Never send secrets or local state to Vercel's build filesystem.
+# Environment variables belong in Vercel's dashboard, not in a file.
+.env
+.env.*
+!.env.example
+.vercel
+node_modules
+.next
+.git
+.gitignore
+*.log

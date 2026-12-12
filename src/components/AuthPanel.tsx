@@ -1,13 +1,26 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { LogIn, UserPlus, AlertCircle } from "lucide-react";
+import { GoogleMark } from "./Marks";
 import { setToken } from "@/lib/session";
 
 type Mode = "login" | "signup";
 
 const DEMO_EMAIL = "demo@legion.org";
+
+/** Human wording for the reasons Google's callback can bounce back. */
+const GOOGLE_ERRORS: Record<string, string> = {
+  google_not_configured:
+    "Google sign-in is not set up yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, then redeploy.",
+  cancelled: "You cancelled the Google sign-in. Nothing was changed.",
+  state_mismatch:
+    "That sign-in link expired or was already used. Please try again.",
+  google_rejected:
+    "Google did not accept that sign-in. Check that your account's email is verified.",
+  access_denied: "Google refused the permission. Try a different Google account.",
+};
 const DEMO_PASSWORD = "wallpaper";
 
 /**
@@ -43,6 +56,22 @@ export function AuthPanel({ next }: { next?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
+
+  // Google redirects back to /enter?error=... when something went wrong
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const reason = new URLSearchParams(window.location.search).get("error");
+    if (!reason) return;
+
+    // deferred so this effect never calls setState synchronously
+    const t = window.setTimeout(() => {
+      setError(GOOGLE_ERRORS[reason] ?? "Google sign-in did not complete. Please try again.");
+      if (window.history.replaceState) {
+        window.history.replaceState(null, "", window.location.pathname);
+      }
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, []);
 
   function switchMode(m: Mode) {
     if (m === mode) return;
@@ -251,6 +280,20 @@ export function AuthPanel({ next }: { next?: string }) {
               ? "enter the wall"
               : "create anonymous account"}
         </button>
+
+        <div className="flex items-center gap-3 pt-1">
+          <span className="h-px flex-1 bg-taupe/35" />
+          <span className="label text-taupe">or</span>
+          <span className="h-px flex-1 bg-taupe/35" />
+        </div>
+
+        <a
+          href="/api/auth/google"
+          className="label flex w-full items-center justify-center gap-2.5 border border-taupe/55 bg-corridor px-4 py-3.5 text-paper transition-colors hover:border-paper/70"
+        >
+          <GoogleMark />
+          continue with google
+        </a>
 
         <div className="border-t border-taupe/40 pt-3">
           <p className="label text-taupe">

@@ -16,7 +16,13 @@ export const users = pgTable(
   {
     id: uuid("id").defaultRandom().primaryKey(),
     email: varchar("email", { length: 255 }).notNull(),
-    passwordHash: text("password_hash").notNull(),
+    passwordHash: text("password_hash").notNull().default(""),
+    /**
+     * Google's immutable subject id, when the member signed in with Google.
+     * Separate from the email so an address change on Google's side does not
+     * orphan the account. Nullable — password accounts never have one.
+     */
+    googleId: varchar("google_id", { length: 64 }),
     handle: varchar("handle", { length: 40 }).notNull(),
     carries: text("carries").array().notNull().default([]),
     note: text("note").notNull().default(""),

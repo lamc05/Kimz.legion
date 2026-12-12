@@ -63,14 +63,35 @@ export async function generateMetadata(): Promise<Metadata> {
     description:
       "An anonymous wall for hardship. Read first — you do not have to say anything back.",
     url: SITE_URL,
+    // What Google and social crawlers show as the preview card.
+    images: [
+      {
+        url: "/images/og.jpg",
+        width: 1730,
+        height: 909,
+        alt: "Paper slips pinned along a ruled line in a dark corridor, three of them redacted",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
     title: "Kimz Legion — the wall",
     description: "An anonymous wall for hardship. No names, no profiles, no likes.",
+    images: ["/images/og.jpg"],
   },
-  robots: { index: true, follow: true },
+  robots: {
+    index: true,
+    follow: true,
+    // set GOOGLE_SITE_VERIFICATION after claiming the domain in Search Console
+    ...(process.env.GOOGLE_SITE_VERIFICATION
+      ? { google: process.env.GOOGLE_SITE_VERIFICATION }
+      : {}),
+  },
   icons: { icon: "/icon.svg" },
+  // prevents the vercel.app preview being indexed alongside the real domain
+  ...(process.env.NEXT_PUBLIC_SITE_URL
+    ? { alternates: { canonical: "/" } }
+    : {}),
   };
 }
 

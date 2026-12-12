@@ -63,3 +63,4 @@ coverage/
 .eslintcache
 .vercel
 .env*
+.vercelignore

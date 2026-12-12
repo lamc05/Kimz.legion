@@ -302,7 +302,24 @@ export type MemberDTO = {
   isYou: boolean;
 };
 
-export async function getMembers(viewerId: string | null): Promise<MemberDTO[]> {
+export const ROLL_PAGE_SIZE = 48;
+
+/**
+ * The roll, one page at a time.
+ *
+ * Deliberately bounded: the previous version selected every user plus two
+ * full-table GROUP BY scans of posts and replies, then built a million
+ * objects in Node. At 1M members that exhausts memory long before it times
+ * out. Paging keeps each request at one page of users, and the per-user
+ * counts are restricted to that page's ids instead of the whole table.
+ */
+export async function getMembers(
+  viewerId: string | null,
+  opts: { limit?: number; offset?: number } = {},
+): Promise<MemberDTO[]> {
+  const limit = Math.min(Math.max(opts.limit ?? ROLL_PAGE_SIZE, 1), 200);
+  const offset = Math.max(opts.offset ?? 0, 0);
+
   const people = await db
     .select({
       id: users.id,
@@ -312,34 +329,79 @@ export async function getMembers(viewerId: string | null): Promise<MemberDTO[]> 
       joinedAt: users.joinedAt,
     })
     .from(users)
-    .orderBy(users.joinedAt);
+    .orderBy(users.joinedAt)
+    .limit(limit)
+    .offset(offset);
+
+  if (people.length === 0) return [];
+  const ids = people.map((p) => p.id);
 
   const storyRows = await db
-    .select({ userId: posts.userId, n: count(posts.id), held: sql<number>`coalesce(sum(${posts.heldCount}),0)::int` })
+    .select({
+      userId: posts.userId,
+      n: count(posts.id),
+      held: sql<number>`coalesce(sum(${posts.heldCount}),0)::int`,
+    })
     .from(posts)
+    .where(inArray(posts.userId, ids))
     .groupBy(posts.userId);
 
   const replyRows = await db
     .select({ userId: replies.userId, n: count(replies.id) })
     .from(replies)
+    .where(inArray(replies.userId, ids))
     .groupBy(replies.userId);
 
   const storyMap = new Map(storyRows.map((s) => [s.userId, s]));
   const replyMap = new Map(replyRows.map((r) => [r.userId, r.n]));
 
   return people.map((p) => {
-    const s = storyMap.get(p.id);
+    const st = storyMap.get(p.id);
     return {
       handle: p.handle,
       carries: p.carries ?? [],
       note: p.note,
       joinedAt: p.joinedAt.toISOString(),
-      stories: s?.n ?? 0,
+      stories: st?.n ?? 0,
       replies: replyMap.get(p.id) ?? 0,
-      heldReceived: s?.held ?? 0,
+      heldReceived: st?.held ?? 0,
       isYou: !!viewerId && viewerId === p.id,
     };
   });
+}
+
+/** Total member count — a single cheap aggregate, used for pagination. */
+export async function countMembers(): Promise<number> {
+  const [row] = await db.select({ n: count(users.id) }).from(users);
+  return row?.n ?? 0;
+}
+
+/**
+ * The neighbouring members by join date, used for the prev/next pager.
+ *
+ * Two indexed single-row lookups instead of loading every member and
+ * scanning them in JavaScript — the old approach was O(N) on every profile
+ * view, which at a million members means a million rows moved per page load.
+ */
+export async function getNeighbourHandles(
+  joinedAt: Date,
+  handle: string,
+): Promise<{ prev: string | null; next: string | null }> {
+  const [before] = await db
+    .select({ handle: users.handle })
+    .from(users)
+    .where(sql`(${users.joinedAt}, ${users.handle}) < (${joinedAt}, ${handle})`)
+    .orderBy(sql`(${users.joinedAt}, ${users.handle}) desc`)
+    .limit(1);
+
+  const [after] = await db
+    .select({ handle: users.handle })
+    .from(users)
+    .where(sql`(${users.joinedAt}, ${users.handle}) > (${joinedAt}, ${handle})`)
+    .orderBy(sql`(${users.joinedAt}, ${users.handle}) asc`)
+    .limit(1);
+
+  return { prev: before?.handle ?? null, next: after?.handle ?? null };
 }
 
 export async function getMember(handle: string, viewerId: string | null) {

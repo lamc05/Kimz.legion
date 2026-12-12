@@ -39,7 +39,7 @@ export function RollList({ members }: { members: MemberDTO[] }) {
           )}
         </div>
         <span className="label text-taupe">
-          {visible.length} of {members.length} members
+          {q.trim() ? `${visible.length} of ${members.length} on this page` : `${members.length} shown`}
         </span>
       </div>
 

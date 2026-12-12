@@ -456,10 +456,13 @@ export function ensureSeeded(): Promise<boolean> {
 
 async function runSeed(): Promise<boolean> {
   await ensureSchema();
-  const existing = await db
-    .select({ n: sql<number>`count(*)::int` })
+  // EXISTS stops at the first row (index scan) rather than counting every
+  // user. At a million members that is the difference between microseconds
+  // and a full table scan on every cold start.
+  const [existing] = await db
+    .select({ any: sql<boolean>`exists (select 1 from ${users} limit 1)` })
     .from(users);
-  if ((existing[0]?.n ?? 0) > 0) {
+  if (existing?.any) {
     await seedPersonalData();
     return false;
   }
@@ -563,10 +566,10 @@ async function runSeed(): Promise<boolean> {
 /** Pocket + notices for the demo member. Safe to call on any database. */
 async function seedPersonalData() {
   const [{ kept }] = await db
-    .select({ kept: sql<number>`(select count(*) from saves)::int` })
+    .select({ kept: sql<boolean>`exists (select 1 from ${saves} limit 1)` })
     .from(users)
     .limit(1);
-  if (kept > 0) return;
+  if (kept) return;
 
   const [demo] = await db
     .select({ id: users.id })

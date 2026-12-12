@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
 import { ensureSeeded } from "@/lib/seed";
-import { getFeed, getMember, getMembers } from "@/lib/queries";
+import { getFeed, getMember, getNeighbourHandles } from "@/lib/queries";
 import { Feed } from "@/components/Feed";
 import { stampDate } from "@/lib/format";
 
@@ -26,10 +26,11 @@ export default async function MemberPage({
     viewerId: user?.id ?? null,
   });
 
-  const all = await getMembers(user?.id ?? null);
-  const index = all.findIndex((m) => m.handle === handle);
-  const prev = index > 0 ? all[index - 1] : null;
-  const next = index >= 0 && index < all.length - 1 ? all[index + 1] : null;
+  // two indexed lookups rather than materialising the whole member list
+  const { prev: prevHandle, next: nextHandle } = await getNeighbourHandles(
+    new Date(member.joinedAt),
+    member.handle,
+  );
 
   return (
     <div>
@@ -41,20 +42,20 @@ export default async function MemberPage({
           <ArrowLeft size={13} /> the roll
         </Link>
         <div className="flex items-center gap-4">
-          {prev && (
+          {prevHandle && (
             <Link
-              href={`/roll/${prev.handle}`}
+              href={`/roll/${prevHandle}`}
               className="label text-taupe transition-colors hover:text-paper"
             >
-              ← @{prev.handle}
+              ← @{prevHandle}
             </Link>
           )}
-          {next && (
+          {nextHandle && (
             <Link
-              href={`/roll/${next.handle}`}
+              href={`/roll/${nextHandle}`}
               className="label text-taupe transition-colors hover:text-paper"
             >
-              @{next.handle} →
+              @{nextHandle} →
             </Link>
           )}
         </div>

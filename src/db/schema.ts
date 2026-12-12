@@ -180,6 +180,41 @@ export const saves = pgTable(
   ],
 );
 
+export const mediaKind = pgEnum("media_kind", ["image", "audio", "video"]);
+
+/**
+ * Uploaded images, audio and video.
+ *
+ * The bytes live in Vercel Blob; this table holds only metadata and the URL,
+ * so Postgres stays small and a media row can be deleted or re-pointed
+ * without touching large binary data. `postId` is nullable while a file is
+ * still pending upload in the compose form, and is set when the story is
+ * published.
+ */
+export const media = pgTable(
+  "media",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    postId: uuid("post_id").references(() => posts.id, { onDelete: "cascade" }),
+    uploaderId: uuid("uploader_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: mediaKind("kind").notNull(),
+    url: text("url").notNull(),
+    pathname: text("pathname").notNull(),
+    mimeType: varchar("mime_type", { length: 128 }).notNull(),
+    bytes: integer("bytes").notNull(),
+    alt: text("alt").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    index("media_post_idx").on(t.postId),
+    index("media_uploader_idx").on(t.uploaderId),
+  ],
+);
+
 export const notifications = pgTable(
   "notifications",
   {

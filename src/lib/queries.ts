@@ -2,6 +2,7 @@ import { desc, eq, count, inArray, and, or, like, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   circles,
+  media as mediaTable,
   memberships,
   notifications,
   posts,
@@ -17,6 +18,15 @@ export type ReplyDTO = {
   createdAt: string;
   authorHandle: string;
   isMine: boolean;
+};
+
+export type MediaDTO = {
+  id: string;
+  kind: "image" | "audio" | "video";
+  url: string;
+  mimeType: string;
+  bytes: number;
+  alt: string;
 };
 
 export type PostDTO = {
@@ -36,6 +46,7 @@ export type PostDTO = {
   circleName: string | null;
   replyCount: number;
   replies: ReplyDTO[];
+  media: MediaDTO[];
 };
 
 type Row = {
@@ -59,6 +70,7 @@ function toDTO(
   heldIds: Set<string>,
   viewerId: string | null,
   savedIds: Set<string> = new Set(),
+  mediaRows: MediaDTO[] = [],
 ): PostDTO {
   return {
     id: row.id,
@@ -76,6 +88,7 @@ function toDTO(
     circleSlug: row.circleSlug,
     circleName: row.circleName,
     replyCount: replyRows.length,
+    media: mediaRows,
     replies: replyRows
       .slice()
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
@@ -187,6 +200,34 @@ export async function hydrate(rows: Row[], viewerId: string | null): Promise<Pos
     .where(inArray(replies.postId, ids))
     .orderBy(replies.createdAt);
 
+  const mediaRows = await db
+    .select({
+      id: mediaTable.id,
+      postId: mediaTable.postId,
+      kind: mediaTable.kind,
+      url: mediaTable.url,
+      mimeType: mediaTable.mimeType,
+      bytes: mediaTable.bytes,
+      alt: mediaTable.alt,
+    })
+    .from(mediaTable)
+    .where(inArray(mediaTable.postId, ids));
+
+  const mediaByPost = new Map<string, MediaDTO[]>();
+  for (const m of mediaRows) {
+    if (!m.postId) continue;
+    const list = mediaByPost.get(m.postId) ?? [];
+    list.push({
+      id: m.id,
+      kind: m.kind,
+      url: m.url,
+      mimeType: m.mimeType,
+      bytes: m.bytes,
+      alt: m.alt,
+    });
+    mediaByPost.set(m.postId, list);
+  }
+
   let held = new Set<string>();
   let saved = new Set<string>();
   if (viewerId) {
@@ -210,7 +251,9 @@ export async function hydrate(rows: Row[], viewerId: string | null): Promise<Pos
     byPost.set(r.postId, arr);
   }
 
-  return rows.map((row) => toDTO(row, byPost.get(row.id) ?? [], held, viewerId, saved));
+  return rows.map((row) =>
+    toDTO(row, byPost.get(row.id) ?? [], held, viewerId, saved, mediaByPost.get(row.id) ?? []),
+  );
 }
 
 export async function getPostById(id: string, viewerId: string | null): Promise<PostDTO | null> {

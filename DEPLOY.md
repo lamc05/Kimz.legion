@@ -158,6 +158,41 @@ Authorized redirect URI must be exactly:
 3. Set env var `GOOGLE_SITE_VERIFICATION` → redeploy
 4. Search Console → **Sitemaps** → submit `https://<your-domain>/sitemap.xml`
 
+## 4c. Media (images, audio and video)
+
+Stories can carry up to four files — photographs, voice notes, short clips.
+
+**Storage is Vercel Blob**, provisioned and linked already:
+
+```bash
+vercel blob create-store kimz-legion-media --access public --yes
+```
+
+Vercel injects `BLOB_READ_WRITE_TOKEN` into every deployment automatically —
+there is nothing to paste by hand. Local pulls get it from `vercel env pull`.
+
+### Limits
+
+| | |
+|---|---|
+| Types | jpeg, png, webp, gif, avif · mp3, wav, ogg, m4a, aac · mp4, webm, mov |
+| Size | **4 MB per file**, up to 4 files per story |
+| Why 4 MB | Vercel's serverless request-body ceiling is 4.5 MB |
+
+Larger video needs a **presigned client-side upload** (Vercel Blob supports
+files up to 5 TB that way). The schema and API are already shaped for it: a
+file is recorded as *pending* (`post_id = NULL`) and the story claims it when
+published, so only the transfer step would change.
+
+### What is enforced
+
+- mime type must be in the allowlist **and** the extension must match it, so a
+  renamed file cannot slip through
+- size checked before the body is read further
+- uploads are owned by the uploader; publishing claims only that member's own
+  pending files
+- deleting a story deletes its stored bytes too (verified: blob goes 200 → 404)
+
 ## 5. Continuous integration
 
 `.github/workflows/ci.yml` runs on every push and pull request:

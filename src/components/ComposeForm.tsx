@@ -7,6 +7,7 @@ import { motion } from "framer-motion";
 import { AlertTriangle, Send } from "lucide-react";
 import { ALL_TAGS } from "@/lib/format";
 import { Scribe } from "./Scribe";
+import { MediaPicker, type PendingMedia } from "./MediaPicker";
 import { api } from "@/lib/session";
 import { toast } from "./toast";
 
@@ -20,6 +21,7 @@ export function ComposeForm({ circles, handle }: { circles: CircleOption[]; hand
   const [warning, setWarning] = useState(false);
   const [warningLabel, setWarningLabel] = useState("");
   const [circleId, setCircleId] = useState("");
+  const [media, setMedia] = useState<PendingMedia[]>([]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
 
@@ -38,7 +40,15 @@ export function ComposeForm({ circles, handle }: { circles: CircleOption[]; hand
     try {
       const res = await api("/api/posts", {
         method: "POST",
-        body: JSON.stringify({ title, body, tags, warning, warningLabel, circleId: circleId || null }),
+        body: JSON.stringify({
+          title,
+          body,
+          tags,
+          warning,
+          warningLabel,
+          circleId: circleId || null,
+          mediaIds: media.map((m) => m.id),
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
@@ -95,6 +105,8 @@ export function ComposeForm({ circles, handle }: { circles: CircleOption[]; hand
             {chars}
           </span>
         </div>
+
+        <MediaPicker value={media} onChange={setMedia} />
 
         {/* tags */}
         <div className="mt-7 border-t border-ink/20 pt-5">

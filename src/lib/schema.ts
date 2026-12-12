@@ -60,6 +60,10 @@ const STATEMENTS: string[] = [
   "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.saves'::regclass AND conname = 'saves_post_id_posts_id_fk') THEN ALTER TABLE ONLY public.saves ADD CONSTRAINT saves_post_id_posts_id_fk FOREIGN KEY (post_id) REFERENCES public.posts(id) ON DELETE CASCADE; END IF; END $$;",
   "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.saves'::regclass AND conname = 'saves_user_id_users_id_fk') THEN ALTER TABLE ONLY public.saves ADD CONSTRAINT saves_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE; END IF; END $$;",
   "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.sessions'::regclass AND conname = 'sessions_user_id_users_id_fk') THEN ALTER TABLE ONLY public.sessions ADD CONSTRAINT sessions_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE; END IF; END $$;",
+  "DO $$ BEGIN CREATE TYPE media_kind AS ENUM ('image','audio','video'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;",
+  "CREATE TABLE IF NOT EXISTS media (\n  id uuid DEFAULT gen_random_uuid() NOT NULL,\n  post_id uuid REFERENCES posts(id) ON DELETE CASCADE,\n  uploader_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n  kind media_kind NOT NULL,\n  url text NOT NULL,\n  pathname text NOT NULL,\n  mime_type character varying(128) NOT NULL,\n  bytes integer NOT NULL,\n  alt text DEFAULT ''::text NOT NULL,\n  created_at timestamp with time zone DEFAULT now() NOT NULL\n);",
+  "CREATE INDEX IF NOT EXISTS media_post_idx ON media (post_id);",
+  "CREATE INDEX IF NOT EXISTS media_uploader_idx ON media (uploader_id);",
 ];
 
 let running: Promise<void> | null = null;

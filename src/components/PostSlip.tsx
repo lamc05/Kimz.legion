@@ -17,6 +17,7 @@ import {
 import type { PostDTO } from "@/lib/queries";
 import { padIndex, stampDate, timeAgo } from "@/lib/format";
 import { HeldStamp } from "./Marks";
+import { MediaView } from "./MediaView";
 import { toast } from "./toast";
 import { useSafeMode } from "@/lib/safe-mode";
 import { gateToEnter, type RouterLike } from "./gate";
@@ -355,6 +356,8 @@ export function PostSlip({
             )}
           </div>
         )}
+
+        {!editing && post.media.length > 0 && <MediaView items={post.media} />}
 
         {/* tags */}
         {!editing && post.tags.length > 0 && (

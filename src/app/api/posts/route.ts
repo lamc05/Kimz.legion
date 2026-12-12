@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { posts } from "@/db/schema";
+import { media as mediaTable, posts } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { ensureSeeded } from "@/lib/seed";
 import { getFeed, getPostById, type FeedScope } from "@/lib/queries";
@@ -61,6 +62,21 @@ export async function POST(req: Request) {
       warningLabel,
     })
     .returning({ id: posts.id });
+
+  // claim any pending uploads this member owns — never someone else's
+  const mediaIds = Array.isArray(body.mediaIds)
+    ? body.mediaIds.map((m: unknown) => String(m)).filter(Boolean).slice(0, 4)
+    : [];
+  if (mediaIds.length) {
+    await db
+      .update(mediaTable)
+      .set({ postId: row.id })
+      .where(and(
+        inArray(mediaTable.id, mediaIds),
+        eq(mediaTable.uploaderId, user.id),
+        sql`${mediaTable.postId} is null`,
+      ));
+  }
 
   const post = await getPostById(row.id, user.id);
   return NextResponse.json({ post }, { status: 201 });

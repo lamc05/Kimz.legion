@@ -4,6 +4,7 @@ import { put } from "@vercel/blob";
 import { db } from "@/db";
 import { media } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
+import { isUuid } from "@/lib/id";
 import { ensureSeeded } from "@/lib/seed";
 
 export const dynamic = "force-dynamic";
@@ -155,6 +156,7 @@ export async function DELETE(req: Request) {
 
   const id = new URL(req.url).searchParams.get("id");
   if (!id) return fail(400, "Missing id.", "bad_request");
+  if (!isUuid(id)) return fail(404, "That file is gone.", "not_found");
 
   const [row] = await db
     .select({

@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { posts, replies } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
+import { isUuid } from "@/lib/id";
 import { getPostById } from "@/lib/queries";
 import { notifications } from "@/db/schema";
 
@@ -14,6 +15,7 @@ export async function GET(req: Request, { params }: Ctx) {
   const user = await getCurrentUser(req);
   if (!user) return NextResponse.json({ error: "Not signed in." }, { status: 401 });
   const { id } = await params;
+  if (!isUuid(id)) return NextResponse.json({ error: "Not found." }, { status: 404 });
   const post = await getPostById(id, user.id);
   if (!post) return NextResponse.json({ error: "That story is gone." }, { status: 404 });
   return NextResponse.json({ post });

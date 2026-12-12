@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { media as mediaTable, posts } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
+import { isUuid } from "@/lib/id";
 import { getPostById } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
@@ -13,6 +14,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
   const user = await getCurrentUser(req);
   if (!user) return NextResponse.json({ error: "Not signed in." }, { status: 401 });
   const { id } = await params;
+  if (!isUuid(id)) return NextResponse.json({ error: "Not found." }, { status: 404 });
 
   const body = await req.json().catch(() => null);
   if (!body) return NextResponse.json({ error: "Invalid request." }, { status: 400 });
@@ -53,6 +55,7 @@ export async function DELETE(req: Request, { params }: Ctx) {
   const user = await getCurrentUser(req);
   if (!user) return NextResponse.json({ error: "Not signed in." }, { status: 401 });
   const { id } = await params;
+  if (!isUuid(id)) return NextResponse.json({ error: "Not found." }, { status: 404 });
 
   // collect the blobs first: the cascade delete removes the rows
   const files = await db

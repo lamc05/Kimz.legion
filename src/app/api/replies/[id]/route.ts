@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { replies } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
+import { isUuid } from "@/lib/id";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,7 @@ export async function DELETE(req: Request, { params }: Ctx) {
   const user = await getCurrentUser(req);
   if (!user) return NextResponse.json({ error: "Not signed in." }, { status: 401 });
   const { id } = await params;
+  if (!isUuid(id)) return NextResponse.json({ error: "Not found." }, { status: 404 });
 
   const [row] = await db
     .delete(replies)

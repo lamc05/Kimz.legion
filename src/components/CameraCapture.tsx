@@ -139,7 +139,6 @@ export function CameraCapture({
       });
     }, 250);
     return () => window.clearInterval(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recording]);
 
   function takePhoto() {

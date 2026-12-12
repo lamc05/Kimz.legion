@@ -8,7 +8,7 @@ import { pageMeta, pageJsonLd } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
-export async function metadata() {
+export async function generateMetadata() {
   return pageMeta({
     title: "The Roll — everyone who has written here",
     description:

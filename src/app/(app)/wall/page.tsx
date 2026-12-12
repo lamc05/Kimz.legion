@@ -7,7 +7,7 @@ import { pageMeta, pageJsonLd } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
-export async function metadata() {
+export async function generateMetadata() {
   return pageMeta({
     title: "Things people only say at 3am",
     description:

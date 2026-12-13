@@ -35,6 +35,10 @@ export function ComposeForm({ circles, handle }: { circles: CircleOption[]; hand
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!ready) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      setError("You are offline. The story is still here — reconnect and send it.");
+      return;
+    }
     setSending(true);
     setError("");
     try {

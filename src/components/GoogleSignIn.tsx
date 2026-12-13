@@ -124,6 +124,10 @@ export function GoogleSignIn({ next = "/wall" }: { next?: string }) {
 
   async function signIn(strategy: "popup" | "redirect") {
     if (busy) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      setError("You are offline. Google sign-in needs a connection.");
+      return;
+    }
     setBusy(true);
     setError("");
 

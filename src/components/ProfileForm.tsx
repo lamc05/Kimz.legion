@@ -47,6 +47,10 @@ export function ProfileForm({ initial }: { initial: Profile }) {
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (saving) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      toast("You are offline. Changes cannot be saved without a connection.", "alert");
+      return;
+    }
     setSaving(true);
     try {
       const res = await api("/api/profile", {

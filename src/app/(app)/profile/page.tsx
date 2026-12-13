@@ -13,6 +13,7 @@ export default function ProfilePage() {
   const { status } = useSession();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [error, setError] = useState(false);
+  const [offline, setOffline] = useState(false);
 
   useEffect(() => {
     if (status === "loading") return;
@@ -57,11 +58,14 @@ export default function ProfilePage() {
       ) : error || !profile ? (
         <div className="border border-taupe/40 bg-corridor-2 p-6">
           <p className="font-body text-[1.0625rem] text-taupe-2">
-            The wall would not answer just now.
+            {offline
+              ? "You are offline. The wall needs a connection to view your profile."
+              : "The wall would not answer just now."}
           </p>
           <button
             onClick={() => {
               setError(false);
+              setOffline(false);
               setProfile(null);
             }}
             className="label mt-4 bg-ink px-3 py-2 text-paper transition-colors hover:bg-stamp"

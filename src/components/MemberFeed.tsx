@@ -39,6 +39,7 @@ export function MemberFeed({
   const { status } = useSession();
   const [posts, setPosts] = useState<PostDTO[] | null>(null);
   const [error, setError] = useState(false);
+  const [offline, setOffline] = useState(false);
   const [checked, setChecked] = useState(false);
 
   useEffect(() => {
@@ -59,6 +60,8 @@ export function MemberFeed({
       })
       .catch(() => {
         if (!alive) return;
+        // an offline device fails differently from a server error
+        setOffline(typeof navigator !== "undefined" && navigator.onLine === false);
         setError(true);
         setPosts([]);
       });
@@ -110,11 +113,14 @@ export function MemberFeed({
       ) : error ? (
         <div className="border border-taupe/40 bg-corridor-2 p-6">
           <p className="font-body text-[1.0625rem] text-taupe-2">
-            The wall would not answer just now.
+            {offline
+              ? "You are offline. The wall needs a connection to load your stories — they will be here when you are back."
+              : "The wall would not answer just now."}
           </p>
           <button
             onClick={() => {
               setError(false);
+              setOffline(false);
               setPosts(null);
             }}
             className="label mt-4 bg-ink px-3 py-2 text-paper transition-colors hover:bg-stamp"

@@ -1,8 +1,9 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Bebas_Neue, IBM_Plex_Mono, Newsreader } from "next/font/google";
 import "./globals.css";
 import { Toasts } from "@/components/Toasts";
+import { AppBootstrap } from "@/components/AppBootstrap";
 import { canonicalOrigin } from "@/lib/origin";
 import { websiteJsonLd } from "@/lib/seo";
 
@@ -87,13 +88,34 @@ export async function generateMetadata(): Promise<Metadata> {
   ...(process.env.GOOGLE_SITE_VERIFICATION
     ? { verification: { google: process.env.GOOGLE_SITE_VERIFICATION } }
     : {}),
-  icons: { icon: "/icon.svg" },
+  manifest: "/manifest.json",
+  icons: {
+    icon: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+      { url: "/icon.svg", type: "image/svg+xml" },
+    ],
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "Kimz Legion",
+  },
   // prevents the vercel.app preview being indexed alongside the real domain
   ...(process.env.NEXT_PUBLIC_SITE_URL
     ? { alternates: { canonical: "/" } }
     : {}),
   };
 }
+
+export const viewport: Viewport = {
+  // matches the app's dark corridor background so a launch never flashes white
+  themeColor: "#14100d",
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+};
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   // Google reads JSON-LD from a <script type="application/ld+json"> element;
@@ -109,6 +131,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         />
         {children}
         <Toasts />
+        <AppBootstrap />
       </body>
     </html>
   );

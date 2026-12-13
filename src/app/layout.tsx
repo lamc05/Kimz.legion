@@ -80,14 +80,13 @@ export async function generateMetadata(): Promise<Metadata> {
     description: "An anonymous wall for hardship. No names, no profiles, no likes.",
     images: ["/images/og.jpg"],
   },
-  robots: {
-    index: true,
-    follow: true,
-    // set GOOGLE_SITE_VERIFICATION after claiming the domain in Search Console
-    ...(process.env.GOOGLE_SITE_VERIFICATION
-      ? { google: process.env.GOOGLE_SITE_VERIFICATION }
-      : {}),
-  },
+  robots: { index: true, follow: true },
+  // renders <meta name="google-site-verification" content="..."> — this must be
+  // `verification`, not `robots.google`; the latter is not a real Metadata
+  // field and would silently never render the tag
+  ...(process.env.GOOGLE_SITE_VERIFICATION
+    ? { verification: { google: process.env.GOOGLE_SITE_VERIFICATION } }
+    : {}),
   icons: { icon: "/icon.svg" },
   // prevents the vercel.app preview being indexed alongside the real domain
   ...(process.env.NEXT_PUBLIC_SITE_URL

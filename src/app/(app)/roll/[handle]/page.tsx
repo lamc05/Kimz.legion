@@ -1,10 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { and, eq } from "drizzle-orm";
+import { db } from "@/db";
+import { blocks } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { ensureSeeded } from "@/lib/seed";
 import { getFeed, getMember, getNeighbourHandles } from "@/lib/queries";
 import { Feed } from "@/components/Feed";
+import { BlockButton, ReportButton, ModerationNote } from "@/components/Moderation";
 import { stampDate } from "@/lib/format";
 import { pageMeta, pageJsonLd } from "@/lib/seo";
 
@@ -46,6 +50,17 @@ export default async function MemberPage({
 
   const member = await getMember(handle, user?.id ?? null);
   if (!member) notFound();
+
+  // has the viewer blocked this member?
+  let hasBlocked = false;
+  if (user && !member.isYou) {
+    const [b] = await db
+      .select({ id: blocks.id })
+      .from(blocks)
+      .where(and(eq(blocks.blockerId, user.id), eq(blocks.blockedId, member.id)))
+      .limit(1);
+    hasBlocked = !!b;
+  }
 
   const posts = await getFeed({ kind: "author", handle }, {
     sort: "latest",
@@ -110,11 +125,20 @@ export default async function MemberPage({
             </p>
           </div>
 
+          <div className="flex items-center gap-2">
+            {!member.isYou && <BlockButton userId={member.id} handle={member.handle} blocked={hasBlocked} />}
+            {!member.isYou && <ReportButton targetType="member" targetId={member.id} />}
+          </div>
+
           <dl className="grid grid-cols-3 gap-px bg-taupe/30">
             <Cell n={member.stories} l="slips" />
             <Cell n={member.replies} l="replies" />
             <Cell n={member.heldReceived} l="held" />
           </dl>
+        </div>
+
+        <div className="mt-5 max-w-xl">
+          <ModerationNote />
         </div>
 
         {member.carries.length > 0 && (

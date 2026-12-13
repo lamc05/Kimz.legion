@@ -66,6 +66,10 @@ const STATEMENTS: string[] = [
   "CREATE INDEX IF NOT EXISTS media_uploader_idx ON media (uploader_id);",
   "CREATE TABLE IF NOT EXISTS rate_limits (\n  id uuid DEFAULT gen_random_uuid() NOT NULL,\n  key character varying(128) NOT NULL,\n  count integer DEFAULT 0 NOT NULL,\n  reset_at timestamp with time zone NOT NULL\n);",
   "CREATE UNIQUE INDEX IF NOT EXISTS rate_limits_key_uq ON rate_limits (key);",
+  "CREATE TABLE IF NOT EXISTS reports (\n  id uuid DEFAULT gen_random_uuid() NOT NULL,\n  reporter_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n  target_type character varying(16) NOT NULL,\n  target_id uuid NOT NULL,\n  target_owner uuid REFERENCES users(id) ON DELETE SET NULL,\n  reason character varying(64) NOT NULL,\n  note text DEFAULT ''::text NOT NULL,\n  status character varying(16) DEFAULT 'open'::character varying NOT NULL,\n  created_at timestamp with time zone DEFAULT now() NOT NULL\n);",
+  "CREATE INDEX IF NOT EXISTS reports_status_idx ON reports (status);",
+  "CREATE TABLE IF NOT EXISTS blocks (\n  id uuid DEFAULT gen_random_uuid() NOT NULL,\n  blocker_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n  blocked_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n  created_at timestamp with time zone DEFAULT now() NOT NULL,\n  CONSTRAINT blocks_pair_uq UNIQUE (blocker_id, blocked_id)\n);",
+  "CREATE INDEX IF NOT EXISTS blocks_blocked_idx ON blocks (blocked_id);",
 ];
 
 let running: Promise<void> | null = null;

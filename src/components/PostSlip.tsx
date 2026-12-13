@@ -18,6 +18,7 @@ import type { PostDTO } from "@/lib/queries";
 import { padIndex, stampDate, timeAgo } from "@/lib/format";
 import { HeldStamp } from "./Marks";
 import { MediaView } from "./MediaView";
+import { ReportButton } from "./Moderation";
 import { toast } from "./toast";
 import { useSafeMode } from "@/lib/safe-mode";
 import { gateToEnter, type RouterLike } from "./gate";
@@ -409,6 +410,12 @@ export function PostSlip({
             {kept ? "kept" : "keep"}
           </button>
 
+          {!post.isMine && !editing && (
+            <span className="ml-auto">
+              <ReportButton targetType="post" targetId={post.id} />
+            </span>
+          )}
+
           {post.isMine && !editing && (
             <div className="ml-auto flex items-center gap-4">
               <button
@@ -479,6 +486,11 @@ export function PostSlip({
                           @{r.authorHandle}
                         </span>
                         <span className="label text-ink/40">{timeAgo(r.createdAt)}</span>
+                        {!r.isMine && (
+                          <span className="ml-auto">
+                            <ReportButton targetType="reply" targetId={r.id} compact />
+                          </span>
+                        )}
                         {r.isMine && (
                           <button
                             onClick={() => removeReply(r.id)}

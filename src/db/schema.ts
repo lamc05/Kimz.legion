@@ -248,6 +248,59 @@ export const rateLimits = pgTable(
   (t) => [uniqueIndex("rate_limits_key_uq").on(t.key)],
 );
 
+/**
+ * Moderation.
+ *
+ * Google Play's User Generated Content policy requires an in-app way to
+ * report objectionable content and to block users, and an app without one
+ * cannot ship. Beyond the policy, a support community for crisis has to have
+ * this — a member facing harassment needs somewhere to send it.
+ *
+ * Both tables store a handle-level reference rather than a display name so a
+ * moderator never needs the underlying identity to act.
+ */
+export const reports = pgTable(
+  "reports",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    reporterId: uuid("reporter_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    targetType: varchar("target_type", { length: 16 }).notNull(), // "post" | "reply" | "member"
+    targetId: uuid("target_id").notNull(),
+    targetOwner: uuid("target_owner").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    reason: varchar("reason", { length: 64 }).notNull(),
+    note: text("note").notNull().default(""),
+    status: varchar("status", { length: 16 }).notNull().default("open"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [index("reports_status_idx").on(t.status)],
+);
+
+export const blocks = pgTable(
+  "blocks",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    blockerId: uuid("blocker_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    blockedId: uuid("blocked_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    uniqueIndex("blocks_pair_uq").on(t.blockerId, t.blockedId),
+    index("blocks_blocked_idx").on(t.blockedId),
+  ],
+);
+
 export type User = typeof users.$inferSelect;
 export type Post = typeof posts.$inferSelect;
 export type Reply = typeof replies.$inferSelect;

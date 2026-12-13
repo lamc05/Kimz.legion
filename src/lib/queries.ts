@@ -471,6 +471,7 @@ export async function getMember(handle: string, viewerId: string | null) {
     .where(eq(replies.userId, row.id));
 
   return {
+    id: row.id,
     handle: row.handle,
     carries: row.carries ?? [],
     note: row.note,

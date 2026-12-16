@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { notifications } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { getNotifications, getUnreadCount } from "@/lib/queries";
+import { isUuid } from "@/lib/id";
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +36,9 @@ export async function POST(req: Request) {
 
   const id = String(body.id ?? "");
   if (!id) return NextResponse.json({ error: "Missing notice." }, { status: 400 });
+  // a non-uuid would make Postgres throw a malformed-text syntax error, which
+  // surfaces as an unhandled 500 rather than a clean 404
+  if (!isUuid(id)) return NextResponse.json({ error: "That notice is gone." }, { status: 404 });
 
   await db
     .update(notifications)

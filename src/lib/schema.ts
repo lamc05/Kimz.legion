@@ -23,7 +23,7 @@ const STATEMENTS: string[] = [
   "CREATE TABLE IF NOT EXISTS public.replies (\n    id uuid DEFAULT gen_random_uuid() NOT NULL,\n    post_id uuid NOT NULL,\n    user_id uuid NOT NULL,\n    body text NOT NULL,\n    created_at timestamp with time zone DEFAULT now() NOT NULL\n);",
   "CREATE TABLE IF NOT EXISTS public.saves (\n    id uuid DEFAULT gen_random_uuid() NOT NULL,\n    post_id uuid NOT NULL,\n    user_id uuid NOT NULL,\n    created_at timestamp with time zone DEFAULT now() NOT NULL\n);",
   "CREATE TABLE IF NOT EXISTS public.sessions (\n    id uuid DEFAULT gen_random_uuid() NOT NULL,\n    token text NOT NULL,\n    user_id uuid NOT NULL,\n    created_at timestamp with time zone DEFAULT now() NOT NULL,\n    expires_at timestamp with time zone NOT NULL\n);",
-  "CREATE TABLE IF NOT EXISTS public.users (\n    id uuid DEFAULT gen_random_uuid() NOT NULL,\n    email character varying(255) NOT NULL,\n    password_hash text NOT NULL,\n    handle character varying(40) NOT NULL,\n    carries text[] DEFAULT '{}'::text[] NOT NULL,\n    note text DEFAULT ''::text NOT NULL,\n    joined_at timestamp with time zone DEFAULT now() NOT NULL\n);",
+  "CREATE TABLE IF NOT EXISTS public.users (\n    id uuid DEFAULT gen_random_uuid() NOT NULL,\n    email character varying(255) NOT NULL,\n    password_hash text NOT NULL DEFAULT ''::text,\n    google_id character varying(64),\n    firebase_uid character varying(64),\n    handle character varying(40) NOT NULL,\n    carries text[] DEFAULT '{}'::text[] NOT NULL,\n    note text DEFAULT ''::text NOT NULL,\n    joined_at timestamp with time zone DEFAULT now() NOT NULL\n);",
   "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.circles'::regclass AND conname = 'circles_pkey') THEN ALTER TABLE ONLY public.circles ADD CONSTRAINT circles_pkey PRIMARY KEY (id); END IF; END $$;",
   "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.memberships'::regclass AND conname = 'memberships_pkey') THEN ALTER TABLE ONLY public.memberships ADD CONSTRAINT memberships_pkey PRIMARY KEY (id); END IF; END $$;",
   "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.notifications'::regclass AND conname = 'notifications_pkey') THEN ALTER TABLE ONLY public.notifications ADD CONSTRAINT notifications_pkey PRIMARY KEY (id); END IF; END $$;",
@@ -46,6 +46,8 @@ const STATEMENTS: string[] = [
   "CREATE UNIQUE INDEX IF NOT EXISTS sessions_token_uq ON public.sessions USING btree (token);",
   "CREATE UNIQUE INDEX IF NOT EXISTS users_email_uq ON public.users USING btree (email);",
   "CREATE UNIQUE INDEX IF NOT EXISTS users_handle_uq ON public.users USING btree (handle);",
+  "CREATE UNIQUE INDEX IF NOT EXISTS users_google_id_uq ON public.users USING btree (google_id) WHERE (google_id IS NOT NULL);",
+  "CREATE UNIQUE INDEX IF NOT EXISTS users_firebase_uid_uq ON public.users USING btree (firebase_uid) WHERE (firebase_uid IS NOT NULL);",
   "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.memberships'::regclass AND conname = 'memberships_circle_id_circles_id_fk') THEN ALTER TABLE ONLY public.memberships ADD CONSTRAINT memberships_circle_id_circles_id_fk FOREIGN KEY (circle_id) REFERENCES public.circles(id) ON DELETE CASCADE; END IF; END $$;",
   "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.memberships'::regclass AND conname = 'memberships_user_id_users_id_fk') THEN ALTER TABLE ONLY public.memberships ADD CONSTRAINT memberships_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE; END IF; END $$;",
   "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.notifications'::regclass AND conname = 'notifications_actor_id_users_id_fk') THEN ALTER TABLE ONLY public.notifications ADD CONSTRAINT notifications_actor_id_users_id_fk FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE CASCADE; END IF; END $$;",
@@ -70,6 +72,8 @@ const STATEMENTS: string[] = [
   "CREATE INDEX IF NOT EXISTS reports_status_idx ON reports (status);",
   "CREATE TABLE IF NOT EXISTS blocks (\n  id uuid DEFAULT gen_random_uuid() NOT NULL,\n  blocker_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n  blocked_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n  created_at timestamp with time zone DEFAULT now() NOT NULL,\n  CONSTRAINT blocks_pair_uq UNIQUE (blocker_id, blocked_id)\n);",
   "CREATE INDEX IF NOT EXISTS blocks_blocked_idx ON blocks (blocked_id);",
+  "CREATE OR REPLACE FUNCTION sync_held_count() RETURNS trigger LANGUAGE plpgsql AS $$\nDECLARE pid uuid;\nBEGIN\n  pid := COALESCE(NEW.post_id, OLD.post_id);\n  UPDATE posts SET held_count = (SELECT count(*) FROM reactions WHERE post_id = pid) WHERE id = pid;\n  RETURN NULL;\nEND;\n$$;",
+  "DROP TRIGGER IF EXISTS reactions_sync ON reactions; CREATE TRIGGER reactions_sync AFTER INSERT OR DELETE ON reactions FOR EACH ROW EXECUTE FUNCTION sync_held_count();",
 ];
 
 let running: Promise<void> | null = null;

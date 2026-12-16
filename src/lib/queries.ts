@@ -325,13 +325,6 @@ export async function getCircles(viewerId: string | null): Promise<CircleDTO[]> 
   });
 }
 
-export async function getMembershipCircleIds(userId: string): Promise<Set<string>> {
-  const rows = await db.select({ id: circles.id }).from(circles)
-    .innerJoin(memberships, eq(memberships.circleId, circles.id))
-    .where(eq(memberships.userId, userId));
-  return new Set(rows.map((r) => r.id));
-}
-
 /* ── the roll: anonymous members ─────────────────────────────────────────── */
 
 export type MemberDTO = {

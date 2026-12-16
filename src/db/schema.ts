@@ -11,52 +11,12 @@ import {
   integer,
 } from "drizzle-orm/pg-core";
 
-export const users = pgTable(
-  "users",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    email: varchar("email", { length: 255 }).notNull(),
-    passwordHash: text("password_hash").notNull().default(""),
-    /**
-     * Google's immutable subject id, when the member signed in with Google.
-     * Separate from the email so an address change on Google's side does not
-     * orphan the account. Nullable — password accounts never have one.
-     */
-    googleId: varchar("google_id", { length: 64 }),
-    /**
-     * Firebase Authentication's uid, when the member signed in through the
-     * Firebase Google provider. Distinct from `google_id`: raw OAuth yields
-     * Google's `sub`, Firebase yields its own stable uid for the same person,
-     * and conflating them would create duplicate accounts.
-     */
-    firebaseUid: varchar("firebase_uid", { length: 64 }),
-    handle: varchar("handle", { length: 40 }).notNull(),
-    carries: text("carries").array().notNull().default([]),
-    note: text("note").notNull().default(""),
-    joinedAt: timestamp("joined_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-  },
-  (t) => [uniqueIndex("users_email_uq").on(t.email), uniqueIndex("users_handle_uq").on(t.handle)],
-);
-
-export const sessions = pgTable(
-  "sessions",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    token: text("token").notNull(),
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-  },
-  (t) => [uniqueIndex("sessions_token_uq").on(t.token)],
-);
-
+export const memberRole = pgEnum("member_role", ["member", "moderator", "admin"]);
+export const memberStatus = pgEnum("member_status", ["active", "suspended", "banned"]);
+export const reportStatus = pgEnum("report_status", ["open", "actioned", "dismissed"]);
+export const circleState = pgEnum("circle_state", ["open", "archived"]);
 export const circleKind = pgEnum("circle_kind", ["open", "closed"]);
+
 
 export const circles = pgTable(
   "circles",
@@ -67,6 +27,7 @@ export const circles = pgTable(
     blurb: text("blurb").notNull(),
     rule: text("rule").notNull(),
     kind: circleKind("kind").notNull().default("open"),
+    state: circleState("state").notNull().default("open"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -179,6 +140,96 @@ export const saves = pgTable(
     index("saves_user_idx").on(t.userId),
   ],
 );
+
+
+export const users = pgTable(
+  "users",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    email: varchar("email", { length: 255 }).notNull(),
+    passwordHash: text("password_hash").notNull().default(""),
+    /**
+     * Google's immutable subject id, when the member signed in with Google.
+     * Separate from the email so an address change on Google's side does not
+     * orphan the account. Nullable — password accounts never have one.
+     */
+    googleId: varchar("google_id", { length: 64 }),
+    /**
+     * Firebase Authentication's uid, when the member signed in through the
+     * Firebase Google provider. Distinct from `google_id`: raw OAuth yields
+     * Google's `sub`, Firebase yields its own stable uid for the same person,
+     * and conflating them would create duplicate accounts.
+     */
+    firebaseUid: varchar("firebase_uid", { length: 64 }),
+    handle: varchar("handle", { length: 40 }).notNull(),
+    carries: text("carries").array().notNull().default([]),
+    note: text("note").notNull().default(""),
+    joinedAt: timestamp("joined_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    role: memberRole("role").notNull().default("member"),
+    status: memberStatus("status").notNull().default("active"),
+    suspendedUntil: timestamp("suspended_until", { withTimezone: true }),
+    /**
+     * Moderator's private annotation. Deliberately distinct from `note`,
+     * which is the member's own public bio — an internal note about someone
+     * must never leak into their profile.
+     */
+    adminNote: text("admin_note").notNull().default(""),
+  },
+  (t) => [uniqueIndex("users_email_uq").on(t.email), uniqueIndex("users_handle_uq").on(t.handle)],
+);
+
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    token: text("token").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [uniqueIndex("sessions_token_uq").on(t.token)],
+);
+
+
+/**
+ * Every administrative action, in order.
+ *
+ * An admin panel that can delete stories and members without keeping a record
+ * is not auditable, and an unauditable admin panel is not something anyone
+ * should trust with a support community. Every mutation writes here.
+ */
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+    action: varchar("action", { length: 64 }).notNull(),
+    targetType: varchar("target_type", { length: 24 }),
+    targetId: uuid("target_id"),
+    detail: text("detail").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    index("audit_action_idx").on(t.action),
+    index("audit_created_idx").on(t.createdAt),
+  ],
+);
+
+export const settings = pgTable("settings", {
+  key: varchar("key", { length: 64 }).primaryKey(),
+  value: text("value").notNull().default(""),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
 
 export const mediaKind = pgEnum("media_kind", ["image", "audio", "video"]);
 

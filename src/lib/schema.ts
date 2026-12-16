@@ -74,6 +74,19 @@ const STATEMENTS: string[] = [
   "CREATE INDEX IF NOT EXISTS blocks_blocked_idx ON blocks (blocked_id);",
   "CREATE OR REPLACE FUNCTION sync_held_count() RETURNS trigger LANGUAGE plpgsql AS $$\nDECLARE pid uuid;\nBEGIN\n  pid := COALESCE(NEW.post_id, OLD.post_id);\n  UPDATE posts SET held_count = (SELECT count(*) FROM reactions WHERE post_id = pid) WHERE id = pid;\n  RETURN NULL;\nEND;\n$$;",
   "DROP TRIGGER IF EXISTS reactions_sync ON reactions; CREATE TRIGGER reactions_sync AFTER INSERT OR DELETE ON reactions FOR EACH ROW EXECUTE FUNCTION sync_held_count();",
+  "DO $$ BEGIN CREATE TYPE member_role AS ENUM ('member','moderator','admin'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;",
+  "DO $$ BEGIN CREATE TYPE member_status AS ENUM ('active','suspended','banned'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;",
+  "DO $$ BEGIN CREATE TYPE report_status AS ENUM ('open','actioned','dismissed'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;",
+  "DO $$ BEGIN CREATE TYPE circle_state AS ENUM ('open','archived'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;",
+  "ALTER TABLE public.users ADD COLUMN IF NOT EXISTS role member_role NOT NULL DEFAULT 'member';",
+  "ALTER TABLE public.users ADD COLUMN IF NOT EXISTS status member_status NOT NULL DEFAULT 'active';",
+  "ALTER TABLE public.users ADD COLUMN IF NOT EXISTS suspended_until timestamp with time zone;",
+  "ALTER TABLE public.users ADD COLUMN IF NOT EXISTS admin_note text NOT NULL DEFAULT ''::text;",
+  "ALTER TABLE public.circles ADD COLUMN IF NOT EXISTS state circle_state NOT NULL DEFAULT 'open';",
+  "CREATE TABLE IF NOT EXISTS audit_log (\n  id uuid DEFAULT gen_random_uuid() NOT NULL,\n  actor_id uuid REFERENCES users(id) ON DELETE SET NULL,\n  action character varying(64) NOT NULL,\n  target_type character varying(24),\n  target_id uuid,\n  detail text NOT NULL DEFAULT ''::text,\n  created_at timestamp with time zone DEFAULT now() NOT NULL\n);",
+  "CREATE INDEX IF NOT EXISTS audit_action_idx ON audit_log (action);",
+  "CREATE INDEX IF NOT EXISTS audit_created_idx ON audit_log (created_at DESC);",
+  "CREATE TABLE IF NOT EXISTS settings (\n  key character varying(64) NOT NULL,\n  value text NOT NULL DEFAULT ''::text,\n  updated_at timestamp with time zone DEFAULT now() NOT NULL,\n  CONSTRAINT settings_pkey PRIMARY KEY (key)\n);",
 ];
 
 let running: Promise<void> | null = null;

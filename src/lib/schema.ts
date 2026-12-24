@@ -86,7 +86,9 @@ const STATEMENTS: string[] = [
   "CREATE TABLE IF NOT EXISTS audit_log (\n  id uuid DEFAULT gen_random_uuid() NOT NULL,\n  actor_id uuid REFERENCES users(id) ON DELETE SET NULL,\n  action character varying(64) NOT NULL,\n  target_type character varying(24),\n  target_id uuid,\n  detail text NOT NULL DEFAULT ''::text,\n  created_at timestamp with time zone DEFAULT now() NOT NULL\n);",
   "CREATE INDEX IF NOT EXISTS audit_action_idx ON audit_log (action);",
   "CREATE INDEX IF NOT EXISTS audit_created_idx ON audit_log (created_at DESC);",
-  "CREATE TABLE IF NOT EXISTS settings (\n  key character varying(64) NOT NULL,\n  value text NOT NULL DEFAULT ''::text,\n  updated_at timestamp with time zone DEFAULT now() NOT NULL,\n  CONSTRAINT settings_pkey PRIMARY KEY (key)\n);",
+  "CREATE TABLE IF NOT EXISTS settings (\n  key character varying(64) NOT NULL,\n  value text NOT NULL DEFAULT ''::text,\n  updated_at timestamp with time zone DEFAULT now() NOT NULL,\n  CONSTRAINT settings_pkey PRIMARY KEY (key)\n);",  "CREATE TABLE IF NOT EXISTS analytics_daily (\n  id uuid DEFAULT gen_random_uuid() NOT NULL,\n  day timestamp with time zone NOT NULL,\n  path character varying(200) NOT NULL,\n  referrer character varying(200) NOT NULL DEFAULT 'direct',\n  views integer NOT NULL DEFAULT 0,\n  holds integer NOT NULL DEFAULT 0,\n  signups integer NOT NULL DEFAULT 0,\n  updated_at timestamp with time zone DEFAULT now() NOT NULL\n);",
+  "CREATE UNIQUE INDEX IF NOT EXISTS analytics_daily_uq ON analytics_daily (day, path, referrer);",
+  "CREATE INDEX IF NOT EXISTS analytics_day_idx ON analytics_daily (day);",
 ];
 
 let running: Promise<void> | null = null;

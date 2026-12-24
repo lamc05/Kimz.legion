@@ -223,6 +223,35 @@ export const auditLog = pgTable(
   ],
 );
 
+/**
+ * Aggregate page views, by day.
+ *
+ * Deliberately no cookies, no identifiers and no personal data: one row per
+ * day per path per referrer host. It answers "how many people read the wall,
+ * from where" and nothing about any individual — which keeps it inside the
+ * privacy-respecting design of the rest of the app and out of the consent
+ * question that third-party trackers raise.
+ */
+export const analyticsDaily = pgTable(
+  "analytics_daily",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    day: timestamp("day", { withTimezone: true }).notNull(),
+    path: varchar("path", { length: 200 }).notNull(),
+    referrer: varchar("referrer", { length: 200 }).notNull().default("direct"),
+    views: integer("views").notNull().default(0),
+    holds: integer("holds").notNull().default(0),
+    signups: integer("signups").notNull().default(0),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    uniqueIndex("analytics_daily_uq").on(t.day, t.path, t.referrer),
+    index("analytics_day_idx").on(t.day),
+  ],
+);
+
 export const settings = pgTable("settings", {
   key: varchar("key", { length: 64 }).primaryKey(),
   value: text("value").notNull().default(""),

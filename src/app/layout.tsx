@@ -4,6 +4,7 @@ import { Bebas_Neue, IBM_Plex_Mono, Newsreader } from "next/font/google";
 import "./globals.css";
 import { Toasts } from "@/components/Toasts";
 import { AppBootstrap } from "@/components/AppBootstrap";
+import { Tracker } from "@/components/Tracker";
 import { canonicalOrigin } from "@/lib/origin";
 import { websiteJsonLd } from "@/lib/seo";
 
@@ -132,6 +133,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         {children}
         <Toasts />
         <AppBootstrap />
+        <Tracker />
       </body>
     </html>
   );

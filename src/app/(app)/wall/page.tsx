@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { ensureSeeded } from "@/lib/seed";
 import { getFeed } from "@/lib/queries";
 import { Feed } from "@/components/Feed";
+import { ShareWall } from "@/components/Share";
 import { pageMeta, pageJsonLd } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
@@ -67,6 +68,13 @@ export default async function WallPage() {
           </a>
         </div>
       )}
+
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-taupe/35 pb-5">
+        <p className="label text-taupe">
+          {posts.length} slip{posts.length === 1 ? "" : "s"} on the wall
+        </p>
+        <ShareWall />
+      </div>
 
       <Feed
         initial={posts}

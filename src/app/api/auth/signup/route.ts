@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { users } from "@/db/schema";
+import { analyticsDaily, users } from "@/db/schema";
 import { createSession, hashPassword, normalizeHandle, requestIsHttps } from "@/lib/auth";
 import { allocateUser } from "@/lib/allocate";
 import { ensureSeeded } from "@/lib/seed";
@@ -54,6 +54,53 @@ export async function POST(req: Request) {
     );
   }
 
+  // record the conversion against the source that produced it, so the traffic
+  // report answers the only question that matters: did this source bring
+  // someone who actually joined?
+  await recordSignup(body);
+
   const token = await createSession(user.id, requestIsHttps(req));
   return NextResponse.json({ ok: true, handle: user.handle, token });
+}
+
+/**
+ * Attributes a new member to the source that referred them.
+ *
+ * The browser sends `ref` — a member handle from a shared link, or the
+ * referring hostname. It is validated to handle shape before it is stored, so
+ * a crafted value cannot inject anything, and a failure here never blocks the
+ * account from being created.
+ */
+async function recordSignup(body: Record<string, unknown>): Promise<void> {
+  try {
+    // the body has already been read by the handler above, so it is passed
+    // through — a Request stream can only be consumed once
+    const raw = String(body.ref ?? "").slice(0, 200);
+
+    let referrer = "direct";
+    if (raw.startsWith("member:")) {
+      const handle = raw.slice(7);
+      referrer = /^[a-z0-9_]{2,24}$/i.test(handle) ? raw : "direct";
+    } else if (raw) {
+      try {
+        const host = new URL(raw).hostname;
+        referrer = host.endsWith(".kimzlegion.dpdns.org") ? "direct" : host.slice(0, 200);
+      } catch {
+        referrer = "direct";
+      }
+    }
+
+    const now = new Date();
+    const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+
+    await db
+      .insert(analyticsDaily)
+      .values({ day, path: "/enter", referrer, signups: 1, updatedAt: now })
+      .onConflictDoUpdate({
+        target: [analyticsDaily.day, analyticsDaily.path, analyticsDaily.referrer],
+        set: { signups: sql`${analyticsDaily.signups} + 1`, updatedAt: now },
+      });
+  } catch {
+    // attribution must never block the account it is attributing
+  }
 }

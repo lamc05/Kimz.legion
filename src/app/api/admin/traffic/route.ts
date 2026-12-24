@@ -37,6 +37,23 @@ export async function GET(req: Request) {
       .groupBy(analyticsDaily.day)
       .orderBy(analyticsDaily.day);
 
+    const bySource = await db
+      .select({
+        referrer: analyticsDaily.referrer,
+        views: sql<number>`coalesce(sum(${analyticsDaily.views}),0)::int`,
+        signups: sql<number>`coalesce(sum(${analyticsDaily.signups}),0)::int`,
+      })
+      .from(analyticsDaily)
+      .where(gte(analyticsDaily.day, since))
+      .groupBy(analyticsDaily.referrer)
+      .orderBy(sql`coalesce(sum(${analyticsDaily.signups}),0) desc`)
+      .limit(20);
+
+    const [totalsWithSignups] = await db
+      .select({ signups: sql<number>`coalesce(sum(${analyticsDaily.signups}),0)::int` })
+      .from(analyticsDaily)
+      .where(gte(analyticsDaily.day, since));
+
     const byPath = await db
       .select({
         path: analyticsDaily.path,
@@ -87,7 +104,17 @@ export async function GET(req: Request) {
 
     return NextResponse.json({
       range: days,
-      totals: { views: Number(totals?.views ?? 0), activeDays: totals?.days ?? 0 },
+      totals: {
+        views: Number(totals?.views ?? 0),
+        activeDays: totals?.days ?? 0,
+        signups: Number(totalsWithSignups?.signups ?? 0),
+      },
+      bySource: bySource.map((r) => ({
+        referrer: r.referrer,
+        views: r.views,
+        signups: r.signups,
+        rate: r.views > 0 ? Number(((r.signups / r.views) * 100).toFixed(1)) : 0,
+      })),
       today: Number(today?.views ?? 0),
       byDay: byDay.map((d) => ({
         day: new Date(d.day).toISOString().slice(0, 10),

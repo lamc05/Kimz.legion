@@ -130,7 +130,17 @@ export function AuthPanel({ next }: { next?: string }) {
       const res = await fetch(`/api/auth/${mode}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), password, handle: handle.trim() }),
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+          handle: handle.trim(),
+          // where this person came from, so the traffic report can tell which
+          // source actually produced a member
+          ref:
+            new URLSearchParams(window.location.search).get("ref") ||
+            document.referrer ||
+            "",
+        }),
       });
 
       const raw = await res.text();

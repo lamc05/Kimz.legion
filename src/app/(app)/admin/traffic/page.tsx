@@ -6,7 +6,8 @@ import { Panel, StatCard, Empty, Loading, useJson } from "@/components/AdminKit"
 
 type Payload = {
   range: number;
-  totals: { views: number; activeDays: number };
+  totals: { views: number; activeDays: number; signups: number };
+  bySource: { referrer: string; views: number; signups: number; rate: number }[];
   today: number;
   byDay: { day: string; views: number }[];
   byPath: { path: string; views: number }[];
@@ -79,9 +80,14 @@ export default function TrafficPage() {
               tone={avg > 0 ? "good" : "neutral"}
             />
             <StatCard
-              label="members"
-              value={data!.community.members}
-              sub={`${data!.community.stories} stories · ${data!.community.replies} replies`}
+              label="sign-ups"
+              value={data!.totals.signups}
+              sub={
+                data!.totals.views > 0
+                  ? `${((data!.totals.signups / data!.totals.views) * 100).toFixed(2)}% of views`
+                  : "no traffic yet"
+              }
+              tone={data!.totals.signups > 0 ? "good" : "neutral"}
             />
           </div>
 
@@ -186,6 +192,34 @@ export default function TrafficPage() {
                 tone={data!.community.openReports > 0 ? "alert" : "good"}
               />
             </div>
+          </Panel>
+
+          <Panel title="Which sources convert" meta="views → sign-ups">
+            {!data!.bySource?.length ? (
+              <Empty>No sources recorded yet.</Empty>
+            ) : (
+              <ul className="space-y-2">
+                {data!.bySource
+                  .filter((r) => r.signups > 0)
+                  .map((r) => (
+                    <li key={r.referrer} className="flex items-center gap-3">
+                      <span className="w-40 shrink-0 truncate font-mono text-[0.75rem] text-paper">
+                        {r.referrer}
+                      </span>
+                      <span className="font-mono text-[0.75rem] tabular-nums text-taupe">
+                        {r.signups} joined
+                      </span>
+                      <span className="label text-pine">{r.rate}%</span>
+                    </li>
+                  ))}
+                {data!.bySource.filter((r) => r.signups > 0).length === 0 && (
+                  <li className="font-body text-[0.9375rem] text-taupe">
+                    Nobody has joined from a tracked source yet. Share the wall and the referral
+                    link will show up here.
+                  </li>
+                )}
+              </ul>
+            )}
           </Panel>
 
           <p className="label text-taupe">

@@ -87,7 +87,7 @@ export async function verifyFirebaseIdToken(
       },
     );
 
-    const body = (await res.text()).slice(0, 400);
+    const body = await res.text();
 
     if (!res.ok) {
       let message = `http ${res.status}`;
@@ -99,14 +99,23 @@ export async function verifyFirebaseIdToken(
       return { ok: false, code: "rejected", detail: message };
     }
 
-    const data = JSON.parse(body) as {
+    let data: {
       users?: Array<{ localId?: string; email?: string; emailVerified?: boolean }>;
     };
+    try {
+      data = JSON.parse(body);
+    } catch {
+      // a truncated or non-JSON answer is a provider failure, not a bad token
+      return { ok: false, code: "malformed", detail: body.slice(0, 120) };
+    }
 
     const account = data.users?.[0];
     if (!account?.localId) {
       return { ok: false, code: "no_account", detail: body.slice(0, 120) };
     }
+    // a Google sign-in always carries a verified email, so an unverified one
+    // means the token is for a bare password account rather than a Google
+    // identity — refuse it rather than link to an address nobody confirmed
     if (account.email && account.emailVerified === false) {
       return { ok: false, code: "email_unverified" };
     }
@@ -119,6 +128,8 @@ export async function verifyFirebaseIdToken(
       },
     };
   } catch (err) {
+    console.log("[firebase-debug] fetch threw:", (err as Error).name, (err as Error).message.slice(0, 150),
+      "cause:", JSON.stringify((err as { cause?: unknown })?.cause ?? null).slice(0, 150));
     return {
       ok: false,
       code: "network",
